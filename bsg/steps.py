@@ -303,7 +303,7 @@ def run_steps(driver: Driver, steps: list, app: AppSpec, density: int, ref_densi
                     if node is None and unreadable:
                         raise fail("error_step_unreadable_dump")
                     raise fail("error_step_scroll_failed", selector=str(sel), swipes=max_swipes)
-                driver.swipe(*_direction_points(direction, screen), _SWIPE_SECONDS)
+                driver.drag_hold(*_direction_points(direction, screen), _ALIGN_MOVE_S, _ALIGN_HOLD_S)
                 sleep(poll_s)
         _log.info("Completed step %d (%s)", index + 1, kind)
     _log.info("Completed %d steps for app %s", len(steps), app.code)
@@ -356,11 +356,22 @@ def _direction_points(direction: str, screen: tuple[int, int]) -> tuple[int, int
 def _swipe_step(driver: Driver, value, k: float, fail) -> None:
     if not isinstance(value, dict):
         raise fail("error_step_bad_value", detail="expected direction, or from and to")
+    hold = value.get("hold", False)
+    if not isinstance(hold, bool):
+        raise fail("error_step_bad_value", detail="hold: expected true or false")
+
+    def move(x1, y1, x2, y2) -> None:
+        # hold: no-fling drag (as scroll_to uses); otherwise a plain timed swipe
+        if hold:
+            driver.drag_hold(x1, y1, x2, y2, _ALIGN_MOVE_S, _ALIGN_HOLD_S)
+        else:
+            driver.swipe(x1, y1, x2, y2, _SWIPE_SECONDS)
+
     if "direction" in value:
         direction = value["direction"]
         if direction not in _DIRECTIONS:
             raise fail("error_step_bad_value", detail=f"direction: {direction}")
-        driver.swipe(*_direction_points(direction, driver.screen()), _SWIPE_SECONDS)
+        move(*_direction_points(direction, driver.screen()))
         return
     ends = [value.get("from"), value.get("to")]
     if not all(isinstance(p, (list, tuple)) and len(p) == 2
@@ -368,4 +379,4 @@ def _swipe_step(driver: Driver, value, k: float, fail) -> None:
                for p in ends):
         raise fail("error_step_bad_value", detail="expected direction, or from and to as [x, y]")
     (x1, y1), (x2, y2) = ends
-    driver.swipe(x1 * k, y1 * k, x2 * k, y2 * k, _SWIPE_SECONDS)
+    move(x1 * k, y1 * k, x2 * k, y2 * k)

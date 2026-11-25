@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Read APK manifests with aapt2 and choose the newest APK for a package."""
 
+import fnmatch
 import re
 import subprocess
 from dataclasses import dataclass
@@ -160,3 +161,21 @@ def newest_apk(folder: Path, package: str, aapt2: Path, timeout: float) -> ApkIn
     if package not in groups:
         raise ApkError(strings_t("error_apk_none_for_package", package=package, folder=str(folder)))
     return pick_newest(groups[package])
+
+
+def cached_newest(folder: Path, package: str, apk_pattern: str, cache: dict) -> ApkInfo | None:
+    """The newest APK for `package` according to `cache` alone (never runs aapt2).
+
+    None when it cannot be known: no cached read of the package, or a file named like
+    `apk_pattern` whose cached read is missing or out of date (it may be the newest build).
+    """
+    pattern = Path(apk_pattern).name.lower()
+    found: list[ApkInfo] = []
+    for apk in sorted(Path(folder).glob("*.apk")):
+        info, _stamp = _cached_info(apk, cache)
+        if info is None:
+            if fnmatch.fnmatchcase(apk.name.lower(), pattern):
+                return None
+        elif info.package == package:
+            found.append(info)
+    return pick_newest(found) if found else None

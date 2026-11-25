@@ -143,3 +143,38 @@ def test_defaults_file_says_overrides_are_keyed_by_project_name(tmp_path):
     text = p.read_text(encoding="utf-8")
     assert "apk_folder_overrides: optional map of project name -> folder" in text
     assert "app id" not in text
+
+
+def test_settings_roundtrip_preserves_comments(tmp_path):
+    from bsg.settings import save_settings
+
+    p = tmp_path / "settings.yaml"
+    s = load_settings(p)  # creates the commented default file
+    original = p.read_text(encoding="utf-8")
+    s.sdk_root = Path("C:/Sdk")
+    s.projects_dir = Path("D:/my projects")
+    s.emulator_window = "hidden"
+    s.status_bar_network = "both"
+    save_settings(s, p)
+    text = p.read_text(encoding="utf-8")
+    header = [ln for ln in original.splitlines() if ln.startswith("#")]
+    assert header and all(ln in text.splitlines() for ln in header)
+    again = load_settings(p)
+    assert again.sdk_root == Path("C:/Sdk")
+    assert again.projects_dir == Path("D:/my projects")
+    assert again.emulator_window == "hidden" and again.status_bar_network == "both"
+    assert again.boot_timeout_s == 300
+    assert not (tmp_path / "settings.yaml.tmp").exists()
+
+
+def test_save_settings_clears_sdk_root_and_keeps_unknown_keys(tmp_path):
+    from bsg.settings import save_settings
+
+    p = tmp_path / "settings.yaml"
+    p.write_text("sdk_root: C:/Sdk  # mine\nfuture_key: 7\n", encoding="utf-8")
+    s = load_settings(p)
+    s.sdk_root = None
+    save_settings(s, p)
+    text = p.read_text(encoding="utf-8")
+    assert "future_key: 7" in text
+    assert load_settings(p).sdk_root is None

@@ -225,6 +225,18 @@ strings:
     context: "Shown when --set or --app names something the project does not have. {kind} is 'image set' or 'app code'; {name} is what was typed."
     eng: "This project has no {kind} named '{name}'."
     spa: ""
+  error_cli_bad_cell:
+    context: "Shown when a --cell value is not SET:CODE:DEVICE:NN (four parts, NN a whole number). {value} is what was typed."
+    eng: "Invalid --cell value '{value}'. Use SET:CODE:DEVICE:NN, for example onboarding:QUR:phone:02."
+    spa: ""
+  error_cli_cell_conflict:
+    context: "Shown when --cell is combined with --set, --app or --shot, which would be ambiguous."
+    eng: "--cell cannot be combined with --set, --app or --shot."
+    spa: ""
+  error_cli_bad_arguments:
+    context: "Reported in the final run_end event when the command line could not be parsed (argparse prints the details to stderr)."
+    eng: "The command line is invalid; see the message on stderr."
+    spa: ""
   cli_cancelling:
     context: "Shown on the first Ctrl+C: the run finishes its current job, then stops."
     eng: "Stopping after the current job finishes (press Ctrl+C again to quit immediately)..."
@@ -344,4 +356,244 @@ strings:
   error_emulator_not_responding:
     context: Shown for each remaining capture on a device after its emulator timed out several times in a row. {device} is the device; {count} the number of timeouts in a row.
     eng: "The emulator for {device} is not responding ({count} adb timeouts in a row), so its remaining captures were skipped. Restart the emulator and run again."
+    spa: ""
+  gui_window_title:
+    context: Title of the main window.
+    eng: "Batch Screenshot Generator"
+    spa: ""
+  gui_home_projects_folder:
+    context: Label above the projects folder path on the Home screen. {path} is the folder.
+    eng: "Projects folder: {path}"
+    spa: ""
+  gui_home_change:
+    context: Button that changes the projects folder (opens a folder picker).
+    eng: "Change…"
+    spa: ""
+  gui_home_projects:
+    context: Heading of the list of projects on the Home screen.
+    eng: "Projects"
+    spa: ""
+  gui_home_image_sets:
+    context: Heading of the list of the selected project's image sets, each with a status summary.
+    eng: "Image sets"
+    spa: ""
+  gui_home_no_projects:
+    context: Shown on the Home screen when the projects folder contains no project (no folder with a project.yaml).
+    eng: "No projects found in this folder. A project is a folder that contains a project.yaml file."
+    spa: ""
+  gui_home_generate:
+    context: Button that generates all stale screenshots of the selected project.
+    eng: "Generate"
+    spa: ""
+  gui_home_generate_set:
+    context: Button that generates only the selected image set.
+    eng: "Generate set"
+    spa: ""
+  gui_home_review:
+    context: Button that opens the review grid for the selected image set.
+    eng: "Review"
+    spa: ""
+  gui_home_settings:
+    context: Button that opens the machine settings dialog.
+    eng: "Settings"
+    spa: ""
+  gui_home_set_status:
+    context: Status line for one device of an image set on the Home screen. {device} is the device name; the counts are numbers of screenshots.
+    eng: "{device}: {ok} ok, {stale} stale, {failed} failed, {missing} missing"
+    spa: ""
+  gui_home_set_status_error:
+    context: Status line shown for an image set whose status could not be read. {detail} is the cause.
+    eng: "Status unavailable: {detail}"
+    spa: ""
+  gui_home_config_error:
+    context: Shown instead of the image sets when the selected project's project.yaml is invalid. {message} is the problem; {where} is where in the file it is.
+    eng: "This project cannot be used: {message}"
+    spa: ""
+  gui_home_config_error_where:
+    context: Second line of the project error message. {where} is the YAML path of the problem.
+    eng: "Location: {where}"
+    spa: ""
+  gui_choose_projects_folder:
+    context: Title of the folder picker for the projects folder.
+    eng: "Choose the projects folder"
+    spa: ""
+  gui_settings_title:
+    context: Title of the settings dialog.
+    eng: "Settings"
+    spa: ""
+  gui_settings_sdk_root:
+    context: Label of the Android SDK folder field in the settings dialog.
+    eng: "Android SDK folder"
+    spa: ""
+  gui_settings_projects_dir:
+    context: Label of the projects folder field in the settings dialog.
+    eng: "Projects folder"
+    spa: ""
+  gui_settings_emulator_window:
+    context: Label of the emulator window mode choice in the settings dialog.
+    eng: "Emulator window"
+    spa: ""
+  gui_settings_status_bar_network:
+    context: Label of the status bar network choice in the settings dialog.
+    eng: "Status bar network"
+    spa: ""
+  gui_settings_browse:
+    context: Button next to a folder field that opens a folder picker.
+    eng: "Browse…"
+    spa: ""
+  gui_settings_choose_sdk:
+    context: Title of the folder picker for the Android SDK folder.
+    eng: "Choose the Android SDK folder"
+    spa: ""
+  gui_settings_choose_projects:
+    context: Title of the folder picker for the projects folder in the settings dialog.
+    eng: "Choose the projects folder"
+    spa: ""
+  gui_settings_no_adb:
+    context: Shown in the settings dialog when the chosen Android SDK folder has no adb.exe. {path} is where adb.exe was expected.
+    eng: "adb.exe was not found at {path}. Choose the Android SDK folder that contains platform-tools."
+    spa: ""
+  gui_settings_save_failed:
+    context: Shown when the settings file could not be saved. {detail} is the cause.
+    eng: "The settings could not be saved: {detail}"
+    spa: ""
+  gui_window_background:
+    context: "Emulator window choice: the window is placed at the left-middle of the screen and sent behind other windows."
+    eng: "Background (behind other windows)"
+    spa: ""
+  gui_window_hidden:
+    context: "Emulator window choice: no window at all."
+    eng: "Hidden (no window)"
+    spa: ""
+  gui_window_normal:
+    context: "Emulator window choice: the window is placed at the left-middle of the screen and left on top."
+    eng: "Normal (on top)"
+    spa: ""
+  gui_network_data:
+    context: "Status bar choice: the screenshots show mobile-data signal only."
+    eng: "Mobile data only"
+    spa: ""
+  gui_network_wifi:
+    context: "Status bar choice: the screenshots show Wi-Fi only."
+    eng: "Wi-Fi only"
+    spa: ""
+  gui_network_both:
+    context: "Status bar choice: the screenshots show Wi-Fi and mobile data."
+    eng: "Wi-Fi and mobile data"
+    spa: ""
+  gui_run_starting:
+    context: "Run panel status before the engine reports anything."
+    eng: "Starting..."
+    spa: ""
+  gui_run_phase_resolving_apks:
+    context: "Run panel status while the newest APK of each app is chosen."
+    eng: "Finding the newest APKs..."
+    spa: ""
+  gui_run_phase_emulator_starting:
+    context: "Run panel status while the emulator process is launched."
+    eng: "Starting the emulator..."
+    spa: ""
+  gui_run_phase_emulator_booting:
+    context: "Run panel status while waiting for the emulator to boot. {elapsed_s} is whole seconds."
+    eng: "Waiting for the emulator to boot ({elapsed_s} s)..."
+    spa: ""
+  gui_run_phase_emulator_ready:
+    context: "Run panel status once the emulator has booted."
+    eng: "Emulator ready."
+    spa: ""
+  gui_run_phase_installing:
+    context: "Run panel status while an app is installed. {app} is the app code, {device} the device name."
+    eng: "Installing {app} on {device}..."
+    spa: ""
+  gui_run_phase_composing:
+    context: "Run panel status while the screenshots are composed."
+    eng: "Composing screenshots..."
+    spa: ""
+  gui_run_phase_other:
+    context: "Run panel status for a phase this version does not know. {phase} is the engine's phase name."
+    eng: "Working ({phase})..."
+    spa: ""
+  gui_run_counts:
+    context: "Run panel status with counts. {done} finished OK, {total} planned, {failed} failed."
+    eng: "{done} of {total} done, {failed} failed"
+    spa: ""
+  gui_run_log_capture_ok:
+    context: "Run log line for a successful capture."
+    eng: "Captured {app} / {device} / {screen}"
+    spa: ""
+  gui_run_log_capture_failed:
+    context: "Run log line for a failed capture."
+    eng: "Capture failed: {app} / {device} / {screen}: {error}"
+    spa: ""
+  gui_run_log_shot_ok:
+    context: "Run log line for a successfully composed screenshot. {nn} is the two-digit shot number."
+    eng: "Composed {app} / {device} / shot {nn}"
+    spa: ""
+  gui_run_log_shot_failed:
+    context: "Run log line for a screenshot that could not be composed."
+    eng: "Shot failed: {app} / {device} / shot {nn}: {error}"
+    spa: ""
+  gui_run_log_warning:
+    context: "Run log line for a warning from the engine."
+    eng: "Warning: {message}"
+    spa: ""
+  gui_run_finished:
+    context: "Run panel status when a run ended normally."
+    eng: "Finished."
+    spa: ""
+  gui_run_cancelled:
+    context: "Run panel status when a run was cancelled."
+    eng: "Cancelled."
+    spa: ""
+  gui_run_failed:
+    context: "Run panel status when the engine reported an error. {error} is the engine's message."
+    eng: "The run failed: {error}"
+    spa: ""
+  gui_run_crashed:
+    context: "Run panel status when the engine stopped without reporting the end of the run. {code} is its exit code."
+    eng: "The run stopped unexpectedly (exit code {code}). See the run log in the project's logs folder."
+    spa: ""
+  gui_run_failed_to_start:
+    context: "Run panel message when the engine process could not be started. {detail} is the system's reason."
+    eng: "Could not start the engine: {detail}"
+    spa: ""
+  gui_run_summary:
+    context: "Run panel summary after a run."
+    eng: "{done} done, {failed} failed, {warnings} warning(s)"
+    spa: ""
+  gui_run_garbage:
+    context: "Run log line when the engine printed lines the run panel could not read. {count} is how many."
+    eng: "Ignored {count} unreadable line(s) from the engine."
+    spa: ""
+  gui_run_elapsed:
+    context: "Run panel elapsed-time label. {time} looks like 1:05."
+    eng: "Elapsed: {time}"
+    spa: ""
+  gui_run_cancel:
+    context: "Run panel button that asks a running run to stop."
+    eng: "Cancel"
+    spa: ""
+  gui_run_cancelling:
+    context: "Run panel status after Cancel was pressed."
+    eng: "Cancelling (finishing the current job)..."
+    spa: ""
+  gui_run_review:
+    context: "Run panel button that opens the review screen after a run."
+    eng: "Review"
+    spa: ""
+  gui_run_back:
+    context: "Run panel button that returns to the home screen."
+    eng: "Back"
+    spa: ""
+  gui_run_confirm_title:
+    context: "Title of the question asked when the window is closed during a run."
+    eng: "Run in progress"
+    spa: ""
+  gui_run_confirm_text:
+    context: "Question asked when the window is closed during a run."
+    eng: "A run is still in progress. Cancel it and close?"
+    spa: ""
+  gui_review_not_available:
+    context: Placeholder shown when Review is clicked before the review screen exists.
+    eng: "Reviewing is not available yet."
     spa: ""

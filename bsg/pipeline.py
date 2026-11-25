@@ -50,6 +50,8 @@ class Selection:
     apps: set[str] | None = None
     shots: set[int] | None = None
     recapture: bool = False
+    # Exact (image_set, app, device, nn) cells; when set, only those shots are planned.
+    cells: set[tuple[str, str, str, int]] | None = None
 
 
 @dataclass(frozen=True)
@@ -126,18 +128,24 @@ def effective_status_bar(project: Project, settings: Settings) -> tuple[str, str
             project.status_bar_data_type or settings.status_bar_data_type)
 
 
+# Bump whenever capture behaviour changes (e.g. how scrolling is performed); it is part of
+# capture_fp, so a bump re-captures everything once.
+ENGINE_CAPTURE_VERSION = 2
+
+
 def capture_fp(project: Project, app: AppSpec, device: str, screen: str, apk_digest: str,
                status_bar: tuple[str, str]) -> str:
     """APK hash + device profile + device-prep settings (incl. status bar) + screen steps.
 
     The app's package and scheme and the project's ref_density are included too: the
-    steps are expanded with them, so changing one changes what is captured.
+    steps are expanded with them, so changing one changes what is captured. So is
+    ENGINE_CAPTURE_VERSION.
     """
     dev = project.devices[device]
     return fingerprint(apk_digest, dataclasses.asdict(dev),
                        prep_commands(dev.orientation, False, *status_bar),
                        project.screens[screen].steps,
-                       app.package, app.scheme, project.ref_density)
+                       app.package, app.scheme, project.ref_density, ENGINE_CAPTURE_VERSION)
 
 
 def _asset_inputs(spec: ShotSpec, app: AppSpec, project: Project) -> list:
@@ -170,11 +178,28 @@ def shot_fp(project: Project, image_set: ImageSetSpec, app: AppSpec, spec: ShotS
                        image_set.raw_naming, app.ring_color, project.ref_density)
 
 
-def _raw_digest(project: Project, cap: CaptureJob) -> str | None:
+def raw_digest(project: Project, cap: CaptureJob) -> str | None:
     try:
         return file_digest(raw_paths(project, cap)[0])
     except OSError:
         return None
+
+
+def cell_fingerprints(project: Project, image_set: ImageSetSpec, app: AppSpec, device: str,
+                      spec: ShotSpec, apk_digest: str,
+                      status_bar: tuple[str, str]) -> tuple[CaptureJob, str, str]:
+    """(capture job, capture fp, shot fp) as the next run would compute them for one cell.
+    Shared by plan_work and the review read-model so both agree on what is stale."""
+    cap = CaptureJob(app.code, device, spec.screen)
+    cfp = capture_fp(project, app, device, spec.screen, apk_digest, status_bar)
+    return cap, cfp, shot_fp(project, image_set, app, spec, cfp, raw_digest(project, cap))
+
+
+def shot_overrides_used(image_set: ImageSetSpec, app: AppSpec, nn: int) -> bool:
+    """True if this app's asset_set / asset_map / ring_color, or a per_app override on the
+    shot, applies to the shot."""
+    per_app = image_set.shots_raw[nn - 1].get("per_app") or {}
+    return bool(app.asset_set or app.asset_map or app.ring_color or per_app.get(app.code))
 
 
 def _expand_at(template: str, fields: dict, where: str) -> None:
@@ -214,6 +239,9 @@ def _selected_shots(project: Project, selection: Selection):
                 if selection.apps is not None and app.code not in selection.apps:
                     continue
                 for nn in range(1, len(image_set.shots_raw) + 1):
+                    if selection.cells is not None:
+                        if (set_name, app.code, device, nn) not in selection.cells:
+                            continue
                     if selection.shots is None or nn in selection.shots:
                         yield image_set, device, app, nn
 
@@ -241,10 +269,9 @@ def plan_work(project: Project, manifest: Manifest, apk_digests: dict[str, str],
     shots: list[ShotJob] = []
     for image_set, device, app, nn in _selected_shots(project, selection):
         spec = shot_spec(image_set, nn, app.code, device)
-        cap = CaptureJob(app.code, device, spec.screen)
-        cfp = capture_fp(project, app, device, spec.screen, apk_digests[app.code], status_bar)
+        cap, cfp, fp = cell_fingerprints(project, image_set, app, device, spec,
+                                         apk_digests[app.code], status_bar)
         job = ShotJob(image_set.name, app.code, device, nn)
-        fp = shot_fp(project, image_set, app, spec, cfp, _raw_digest(project, cap))
         shot_stale = (selection.recapture
                       or not manifest.is_fresh(shot_key(job), fp)
                       or not all(p.is_file()
@@ -283,6 +310,9 @@ class _Run:
         self.save_warned = False
         self.timeouts = 0  # consecutive adb timeouts on the current device
         self.abandoned: str | None = None  # set when the current device stopped responding
+
+    def phase(self, phase: str, **extra) -> None:
+        self.progress({"event": "phase", "phase": phase, **extra})
 
     def warn(self, message: str) -> None:
         _log.warning(message)
@@ -374,7 +404,8 @@ class _Run:
             try:
                 with self.session_factory(self.settings, self.project.devices[device],
                                           network=self.status_bar[0],
-                                          data_type=self.status_bar[1]) as session:
+                                          data_type=self.status_bar[1],
+                                          progress=self.progress) as session:
                     driver = self.driver_factory(session.adb, session.serial)
                     self._captures_on(session, driver, jobs)
             except (AdbError, SettingsError, OSError) as e:
@@ -440,6 +471,7 @@ class _Run:
         if self._device_has_apk(session, app, self.digests[app.code]):
             _log.info("Skipped install (unchanged): %s on %s", app.package, session.device.avd)
             return
+        self.phase("installing", app=app.code, device=session.device.name)
         session.adb.install(apk)
 
     @staticmethod
@@ -527,6 +559,14 @@ class _Run:
                 OSError) as e:
             message = str(e)
             _log.error("Failed shot %s: %s", key, message)
+            # An entry with no fp freshness (so it is always replanned) that keeps what the
+            # earlier good run recorded, so its files are still tracked and cleaned up.
+            earlier = self.manifest.get(key) or {}
+            self.manifest.put(key, "", status="failed", error=message, warnings=[],
+                              overrides_used=shot_overrides_used(image_set, app, job.nn),
+                              **{k: earlier[k] for k in ("path", "paths", "anchors")
+                                 if k in earlier})
+            self.save_manifest()
             self.failed.append(strings_t(
                 "summary_shot_failed", set=job.image_set, nn=f"{job.nn:02d}", slug=spec.slug,
                 app=job.app, device=job.device, detail=message))
@@ -536,11 +576,14 @@ class _Run:
             return
         for w in resolved.warnings:
             self.warn(w)
-        self._check_anchors(job, spec, key, resolved.anchors, density)
+        shot_warnings = [*resolved.warnings,
+                         *self._check_anchors(job, spec, key, resolved.anchors, density)]
         anchors = {i: [float(x), float(y)] for i, (x, y) in resolved.anchors.items()}
         self.manifest.put(key, shot_fp(project, image_set, app, spec, cfp, raw_digest),
                           anchors=anchors, path=str(written[0]),
-                          paths=[_rel(project, p) for p in written])
+                          paths=[_rel(project, p) for p in written],
+                          status="ok", error=None, warnings=shot_warnings,
+                          overrides_used=shot_overrides_used(image_set, app, job.nn))
         self.save_manifest()
         self.done += 1
         _log.info("Completed shot %s", key)
@@ -622,15 +665,17 @@ class _Run:
             self.save_manifest()
 
     def _check_anchors(self, job: ShotJob, spec: ShotSpec, key: str,
-                       anchors: dict[str, tuple[float, float]], density: int) -> None:
+                       anchors: dict[str, tuple[float, float]], density: int) -> list[str]:
         """Warn when an anchored overlay's element moved more than 24 * k px since the
-        previous capture of this shot (this release's entry, else the previous release's)."""
+        previous capture of this shot (this release's entry, else the previous release's).
+        Returns the warning messages, which the shot's manifest entry stores."""
+        messages: list[str] = []
         entry = self.manifest.get(key) or {}
         previous = entry.get("anchors")
         if not isinstance(previous, dict):
             previous = self.manifest.previous_anchors.get(key)
         if not isinstance(previous, dict):
-            return
+            return messages
         limit = ANCHOR_MOVE_LIMIT * density / self.project.ref_density
         for index, (x, y) in anchors.items():
             old = previous.get(index)
@@ -638,10 +683,13 @@ class _Run:
                 continue
             distance = math.hypot(x - old[0], y - old[1])
             if distance > limit:
-                self.warn(strings_t(
+                message = strings_t(
                     "warning_anchor_moved", app=job.app, set=job.image_set, nn=f"{job.nn:02d}",
                     slug=spec.slug, device=job.device, overlay=int(index) + 1,
-                    distance=round(distance), limit=round(limit)))
+                    distance=round(distance), limit=round(limit))
+                messages.append(message)
+                self.warn(message)
+        return messages
 
 
 class _ShotFailed(Exception):
@@ -675,6 +723,7 @@ def run(project: Project, settings: Settings, selection: Selection,
     captures, shots = [], []
     ready = True  # False after an APK or rotation failure: no work, no cleanup
     if not cancel.is_set():
+        r.phase("resolving_apks")
         ready = r.resolve_apks(apk_scanner)
         if ready:
             versions = {code: version_label(info) for code, info in r.apks.items()}
@@ -692,6 +741,8 @@ def run(project: Project, settings: Settings, selection: Selection,
     progress({"event": "run_start", "captures": len(captures), "shots": len(shots)})
     if ready:
         r.run_captures(captures)
+        if shots and not cancel.is_set():
+            r.phase("composing")
         r.run_shots(shots)
         if not cancel.is_set():
             r.remove_stale_outputs()

@@ -4,6 +4,7 @@
 """Machine settings file: ~/.batch-screenshot-generator/settings.yaml (not under AppData,
 which Microsoft Store Python virtualises)."""
 
+import io
 import os
 import re
 from dataclasses import dataclass, field
@@ -11,8 +12,10 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
+from ruamel.yaml import YAML
 
 from bsg import strings_t
+from bsg.fsutil import atomic_write_bytes
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -124,6 +127,32 @@ def load_settings(path: Path | None = None) -> Settings:
         raise SettingsError(
             strings_t("error_settings_invalid", path=path, detail=e)
         ) from e
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    """Write `settings` to the settings file, keeping its comments and any keys this
+    version does not know (ruamel round-trip), atomically. A missing file is first created
+    from the commented defaults."""
+    path = Path(path) if path is not None else settings_path()
+    if not path.exists():
+        load_settings(path)
+    yml = YAML(typ="rt")
+    yml.preserve_quotes = True
+    yml.width = 4096  # never wrap long paths
+    doc = yml.load(path.read_text(encoding="utf-8"))
+    if doc is None:
+        doc = yml.load("{}")
+    doc["sdk_root"] = settings.sdk_root.as_posix() if settings.sdk_root else None
+    doc["projects_dir"] = settings.projects_dir.as_posix()
+    doc["apk_folder_overrides"] = {k: v.as_posix() for k, v in settings.apk_folder_overrides.items()}
+    doc["boot_timeout_s"] = settings.boot_timeout_s
+    doc["adb_timeout_s"] = settings.adb_timeout_s
+    doc["emulator_window"] = settings.emulator_window
+    doc["status_bar_network"] = settings.status_bar_network
+    doc["status_bar_data_type"] = settings.status_bar_data_type
+    buf = io.StringIO()
+    yml.dump(doc, buf)
+    atomic_write_bytes(path, buf.getvalue().encode("utf-8"))
 
 
 def _version_key(name: str) -> tuple[int, ...]:

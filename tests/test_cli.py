@@ -320,3 +320,190 @@ def test_check_accepts_valid_deep_link(proj, capsys):
     _bad_template_project(proj, **{"apps.0.scheme": "demo",
                                    "screens.home.steps": [{"deep_link": "{scheme}://{code}/{order}"}]})
     assert cli.main(["check", str(proj)]) == 0
+
+
+# ---------------------------------------------------------------- worker protocol (Plan 2, Task 2)
+
+def _events(out: str) -> list[dict]:
+    return [json.loads(line) for line in out.splitlines()]
+
+
+def test_run_end_on_exit_2_and_3(proj, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--json-progress", "--set", "nope"]) == 2
+    out = capsys.readouterr()
+    (end,) = _events(out.out)
+    assert end["event"] == "run_end" and end["exit_code"] == 2 and "nope" in end["error"]
+    assert end["done"] == 0 and end["cancelled"] is False
+
+    _write_lock(proj)
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 3
+    (end,) = _events(capsys.readouterr().out)
+    assert end["event"] == "run_end" and end["exit_code"] == 3 and "someone" in end["error"]
+
+    monkeypatch.setattr(cli, "load_settings", lambda: (_ for _ in ()).throw(
+        cli.SettingsError("no sdk")))
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 2
+    (end,) = _events(capsys.readouterr().out)
+    assert end["exit_code"] == 2 and end["error"] == "no sdk"
+
+
+def test_run_end_has_exit_code_on_normal_paths_and_is_emitted_once(proj, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS, RunSummary(done=1, failed=["x"])))
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 1
+    ends = [e for e in _events(capsys.readouterr().out) if e["event"] == "run_end"]
+    assert len(ends) == 1 and ends[0]["exit_code"] == 1 and ends[0]["done"] == 1
+
+
+def test_exit_4_run_end_reports_real_done_count(proj, monkeypatch, capsys):
+    def run(project, settings, selection, progress, cancel):
+        progress({"event": "capture", "app": "QUR", "device": "phone", "screen": "home",
+                  "status": "ok"})
+        progress(EVENTS[1])
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(cli, "run", run)
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 4
+    end = _events(capsys.readouterr().out)[-1]
+    assert end["event"] == "run_end" and end["exit_code"] == 4
+    assert end["done"] == 2 and "kaboom" in end["error"]
+
+
+def test_stdin_cancel_sets_cancel(monkeypatch):
+    import io
+    import threading
+    cancel = threading.Event()
+    thread = cli.start_stdin_cancel_listener(cancel, io.StringIO("hello\ncancel\n"))
+    thread.join(timeout=5)
+    assert cancel.is_set() and thread.daemon
+
+
+def test_stdin_eof_is_ignored():
+    import io
+    import threading
+    cancel = threading.Event()
+    thread = cli.start_stdin_cancel_listener(cancel, io.StringIO(""))
+    thread.join(timeout=5)
+    assert not cancel.is_set() and not thread.is_alive()
+
+
+def test_stdin_cancel_reaches_the_run(proj, monkeypatch, capsys):
+    import io
+
+    def run(project, settings, selection, progress, cancel):
+        assert cancel.wait(5)
+        return RunSummary(done=0, cancelled=True)
+
+    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr("sys.stdin", io.StringIO("cancel\n"))
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 130
+    assert _events(capsys.readouterr().out)[-1]["cancelled"] is True
+
+
+def test_stdout_is_pure_json_even_if_library_prints(proj, monkeypatch, capsys):
+    import sys
+
+    def run(project, settings, selection, progress, cancel):
+        print("library chatter on stdout")
+        progress(EVENTS[0])
+        print("more chatter")
+        return RunSummary(done=0)
+
+    monkeypatch.setattr(cli, "run", run)
+    real = sys.stdout
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 0
+    assert sys.stdout is real  # restored
+    out = capsys.readouterr()
+    assert [e["event"] for e in _events(out.out)] == ["run_start", "run_end"]
+    assert "library chatter on stdout" in out.err
+
+
+def test_cell_selection_parsed_into_selection(proj, monkeypatch):
+    seen = {}
+
+    def run(project, settings, selection, progress, cancel):
+        seen["sel"] = selection
+        return RunSummary(done=0)
+
+    monkeypatch.setattr(cli, "run", run)
+    assert cli.main(["generate", str(proj), "--cell", "onboarding:QUR:phone:02",
+                     "--cell", "onboarding:QUR:phone:1"]) == 0
+    assert seen["sel"].cells == {("onboarding", "QUR", "phone", 2),
+                                 ("onboarding", "QUR", "phone", 1)}
+
+
+@pytest.mark.parametrize("extra", [["--app", "QUR"], ["--set", "onboarding"], ["--shot", "1"]])
+def test_cell_and_app_flags_conflict_exit_2(proj, monkeypatch, capsys, extra):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--cell", "onboarding:QUR:phone:01", *extra]) == 2
+    assert "--cell" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("cell", ["onboarding:QUR:phone", "a:b:c:d", "onboarding:QUR:phone:1:2",
+                                  "nope:QUR:phone:1", "onboarding:ZZZ:phone:1",
+                                  "onboarding:QUR:watch:1"])
+def test_malformed_or_unknown_cell_exits_2(proj, monkeypatch, capsys, cell):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--cell", cell]) == 2
+    assert capsys.readouterr().err.strip()
+
+
+def test_argparse_failure_in_json_mode_emits_run_end_exit_2(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["generate", "somewhere", "--shot", "abc", "--json-progress"])
+    assert exc.value.code == 2
+    out = capsys.readouterr()
+    (end,) = _events(out.out)
+    assert end["event"] == "run_end" and end["exit_code"] == 2 and end["error"]
+    assert out.err.strip()  # argparse's own message is kept
+
+
+def test_argparse_failure_without_json_mode_prints_no_event(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["generate", "somewhere", "--shot", "abc"])
+    assert capsys.readouterr().out == ""
+
+
+def test_run_end_write_to_closed_pipe_does_not_mask_exit_code(proj, monkeypatch):
+    class Broken:
+        def write(self, text):
+            raise BrokenPipeError("pipe closed")
+
+        def flush(self):
+            raise BrokenPipeError("pipe closed")
+
+    monkeypatch.setattr(cli, "run", fake_run([]))
+    monkeypatch.setattr("sys.stdout", Broken())
+    assert cli.main(["generate", str(proj), "--json-progress"]) == 0
+
+
+def test_system_exit_none_maps_to_exit_code_0(proj, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run", lambda *a, **k: (_ for _ in ()).throw(SystemExit(None)))
+    with pytest.raises(SystemExit):
+        cli.main(["generate", str(proj), "--json-progress"])
+    assert _events(capsys.readouterr().out)[-1]["exit_code"] == 0
+
+
+@pytest.mark.parametrize("cell", ["onboarding:QUR:phone:+2", "onboarding:QUR:phone: 2",
+                                  "onboarding:QUR:phone:-1", "onboarding:QUR:phone:0",
+                                  "onboarding:QUR:phone:3"])
+def test_cell_nn_must_be_plain_positive_integer_within_shot_count(proj, monkeypatch, capsys, cell):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--cell", cell]) == 2
+    assert "--cell" in capsys.readouterr().err
+
+
+def test_cell_device_must_belong_to_the_image_set(proj, monkeypatch, capsys):
+    data = yaml.safe_load((proj / "project.yaml").read_text(encoding="utf-8"))
+    data["devices"]["tablet"] = {"avd": "BSG_Tab", "orientation": "portrait"}
+    (proj / "project.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--cell", "onboarding:QUR:tablet:1"]) == 2
+    assert "tablet" in capsys.readouterr().err
+
+
+def test_cell_conflict_is_checked_before_unknown_names(proj, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run", fake_run(EVENTS))
+    assert cli.main(["generate", str(proj), "--cell", "onboarding:QUR:phone:1",
+                     "--set", "nope"]) == 2
+    assert "--cell cannot be combined" in capsys.readouterr().err

@@ -210,7 +210,7 @@ TAB_SIZE = b"Physical size: 2560x1600\n"
 
 
 def session(runner, device=PHONE, timeout=300, *, window="normal", avd_home=None,
-            work_area=912, back=None):
+            work_area=912, back=None, progress=None):
     clock = Clock()
     procs = []
 
@@ -226,7 +226,7 @@ def session(runner, device=PHONE, timeout=300, *, window="normal", avd_home=None
                            popen=popen, sleep=clock.sleep, clock=clock.monotonic,
                            avd_home=avd_home or Path(tempfile.mkdtemp()),
                            work_area_height=lambda: work_area,
-                           send_to_back=back or (lambda pid: 1))
+                           send_to_back=back or (lambda pid: 1), progress=progress)
     return sess, procs
 
 
@@ -602,3 +602,69 @@ def test_ini_write_survives_a_transient_dropbox_lock(tmp_path, locked_replace):
         pass
     assert "window.x = 0" in _ini(tmp_path).read_text(encoding="utf-8").splitlines()
     assert len(calls) == 3
+
+
+def test_started_emulator_emits_phase_events():
+    events = []
+    r = Scripted({}, boot=(b"0",) * 8 + (b"1",))  # 8 polls x 2 s of fake time before ready
+    sess, _ = session(r, progress=events.append)
+    with sess:
+        pass
+    assert events[0] == {"event": "phase", "phase": "emulator_starting", "device": "phone"}
+    assert events[-1] == {"event": "phase", "phase": "emulator_ready", "device": "phone"}
+    booting = events[1:-1]
+    assert booting and all(e["phase"] == "emulator_booting" and e["device"] == "phone"
+                           for e in booting)
+    elapsed = [e["elapsed_s"] for e in booting]
+    assert elapsed == sorted(elapsed) and elapsed[0] >= 5
+    assert all(b - a >= 5 for a, b in zip(elapsed, elapsed[1:]))
+
+
+def test_reused_emulator_emits_only_ready():
+    events = []
+    sess, _ = session(Scripted({"emulator-5554": "BSG_Phone_API36"}), progress=events.append)
+    with sess:
+        pass
+    assert events == [{"event": "phase", "phase": "emulator_ready", "device": "phone"}]
+
+
+def test_wait_for_device_is_sliced_and_reports_each_slice():
+    events = []
+
+    class Slow(Scripted):
+        slices = 3
+
+        def __call__(self, args, timeout):
+            if "wait-for-device" in args and self.slices > 0:
+                self.slices -= 1
+                self.calls.append([str(x) for x in args])
+                self.timeouts.append(timeout)
+                self.sess._clock.__self__.t += timeout  # the blocked call used its slice
+                raise subprocess.TimeoutExpired(args, timeout)
+            return super().__call__(args, timeout)
+
+    r = Slow({}, boot=(b"1",))
+    sess, _ = session(r, timeout=300, progress=events.append)
+    r.sess = sess
+    with sess:
+        pass
+    booting = [e["elapsed_s"] for e in events if e["phase"] == "emulator_booting"]
+    assert booting == [5, 10, 15]
+    assert [t for c, t in zip(r.calls, r.timeouts) if "wait-for-device" in c] == [5.0] * 4
+    assert events[-1]["phase"] == "emulator_ready"
+
+
+def test_wait_for_device_overall_timeout_unchanged():
+    class Never(Scripted):
+        def __call__(self, args, timeout):
+            if "wait-for-device" in args:
+                self.sess._clock.__self__.t += timeout
+                raise subprocess.TimeoutExpired(args, timeout)
+            return super().__call__(args, timeout)
+
+    r = Never({})
+    sess, _ = session(r, timeout=12)
+    r.sess = sess
+    with pytest.raises(AdbTimeout):
+        sess.__enter__()
+    assert r.kills() == ["emulator-5554"]

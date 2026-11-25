@@ -36,6 +36,8 @@ def _parser() -> argparse.ArgumentParser:
     g.add_argument("--set", dest="sets", action="append", metavar="NAME")
     g.add_argument("--app", dest="apps", action="append", metavar="CODE")
     g.add_argument("--shot", dest="shots", action="append", type=int, metavar="NN")
+    g.add_argument("--cell", dest="cells", action="append", metavar="SET:CODE:DEVICE:NN",
+                   help="one exact shot (repeatable); not combinable with --set/--app/--shot")
     g.add_argument("--recapture", action="store_true")
     g.add_argument("--json-progress", action="store_true")
     g.add_argument("--force-unlock", action="store_true")
@@ -107,24 +109,61 @@ def _cmd_apks(args) -> int:
 # ---------------------------------------------------------------- generate
 
 class _Printer:
-    """Turns pipeline progress events into stdout lines (JSON or translated text)."""
+    """Turns pipeline progress events into stdout lines (JSON or translated text).
 
-    def __init__(self, project, as_json: bool):
+    In JSON mode the pipeline's own `run_end` is held back and the CLI writes the single
+    final `run_end` (with `exit_code` and an optional `error`) from `end()`, so every exit
+    path ends the stream the same way. `out` is the real stdout, kept apart from
+    `sys.stdout` (which is redirected to stderr in JSON mode)."""
+
+    def __init__(self, project, as_json: bool, out=None):
         self.project = project
         self.as_json = as_json
+        self.out = out if out is not None else sys.stdout
+        self.done = 0
+        self.failed = 0
+        self.cancelled = False
+        self.error: str | None = None
+        self._ended = False
 
     def _slug(self, e: dict) -> str:
         try:
             return shot_spec(self.project.image_sets[e["set"]], e["nn"], e["app"],
                              e["device"]).slug
-        except (KeyError, ConfigError, ValueError):
+        except (AttributeError, KeyError, ConfigError, ValueError):
             return e.get("set", "")
 
-    def __call__(self, e: dict) -> None:
-        if self.as_json:
-            print(json.dumps(e, ensure_ascii=False), flush=True)
+    def _write(self, e: dict) -> None:
+        print(json.dumps(e, ensure_ascii=False), file=self.out, flush=True)
+
+    def end(self, exit_code: int) -> None:
+        """Write the final run_end once (JSON mode only)."""
+        if not self.as_json or self._ended:
             return
+        self._ended = True
+        e = {"event": "run_end", "done": self.done, "failed": self.failed,
+             "cancelled": self.cancelled or exit_code == 130, "exit_code": exit_code}
+        if self.error:
+            e["error"] = self.error
+        try:
+            self._write(e)
+        except OSError as ex:  # the reader closed the pipe: never mask the real exit code
+            _log.warning("Could not write run_end: %s", ex)
+
+    def __call__(self, e: dict) -> None:
         kind = e.get("event")
+        if kind in ("capture", "shot"):
+            if e.get("status") == "ok":
+                self.done += 1
+            else:
+                self.failed += 1
+        elif kind == "run_end":
+            self.done, self.failed = e["done"], e["failed"]
+            self.cancelled = e["cancelled"]
+        if self.as_json:
+            if kind != "run_end":
+                self._write(e)
+            return
         if kind == "run_start":
             line = strings_t("cli_run_start", captures=e["captures"], shots=e["shots"])
         elif kind == "capture":
@@ -138,20 +177,49 @@ class _Printer:
         elif kind == "warning":
             line = strings_t("cli_warning", message=e["message"])
         else:
-            return  # run_end is reported by the summary
+            return  # run_end is reported by the summary; phase events are for the GUI
         print(line, flush=True)
 
 
+def _parse_cell(text: str) -> tuple[str, str, str, int]:
+    parts = text.split(":")
+    if len(parts) != 4 or not all(p.strip() for p in parts):
+        raise ConfigError(strings_t("error_cli_bad_cell", value=text))
+    if not (parts[3].isascii() and parts[3].isdigit()):  # no "+2", " 2" or "-1"
+        raise ConfigError(strings_t("error_cli_bad_cell", value=text))
+    nn = int(parts[3])
+    return parts[0], parts[1], parts[2], nn
+
+
 def _selection(args, project) -> Selection:
+    if args.cells and (args.sets or args.apps or args.shots):
+        raise ConfigError(strings_t("error_cli_cell_conflict"))
     for kind, wanted, known in (("image set", args.sets, project.image_sets),
                                 ("app code", args.apps, {a.code for a in project.apps})):
         for name in wanted or []:
             if name not in known:
                 raise ConfigError(strings_t("error_cli_unknown_name", kind=kind, name=name))
+    cells = None
+    if args.cells:
+        cells = {_parse_cell(text) for text in args.cells}
+        codes = {a.code for a in project.apps}
+        for set_name, code, device, nn in cells:
+            for kind, name, known in (("image set", set_name, project.image_sets),
+                                      ("app code", code, codes),
+                                      ("device", device, project.devices)):
+                if name not in known:
+                    raise ConfigError(strings_t("error_cli_unknown_name", kind=kind, name=name))
+            image_set = project.image_sets[set_name]
+            if device not in image_set.devices:
+                raise ConfigError(strings_t("error_cli_unknown_name",
+                                            kind=f"device in image set '{set_name}'", name=device))
+            if not 1 <= nn <= len(image_set.shots_raw):
+                raise ConfigError(strings_t("error_cli_bad_cell",
+                                            value=f"{set_name}:{code}:{device}:{nn}"))
     return Selection(set(args.sets) if args.sets else None,
                      set(args.apps) if args.apps else None,
                      set(args.shots) if args.shots else None,
-                     args.recapture)
+                     args.recapture, cells)
 
 
 def make_sigint_handler(cancel: threading.Event):
@@ -164,20 +232,64 @@ def make_sigint_handler(cancel: threading.Event):
     return on_sigint
 
 
+def start_stdin_cancel_listener(cancel: threading.Event, stream=None) -> threading.Thread:
+    """JSON mode: a daemon thread reads lines from stdin; a `cancel` line is the same as the
+    first Ctrl+C. End of input (or an unreadable stdin) just ends the thread; it never cancels."""
+    source = stream if stream is not None else sys.stdin
+
+    def listen() -> None:
+        try:
+            for line in source:
+                if line.strip().lower() == "cancel":
+                    _log.info("Cancel requested on stdin")
+                    cancel.set()
+                    _err(strings_t("cli_cancelling"))
+        except (OSError, ValueError) as e:  # closed or unreadable stdin: nothing to listen to
+            _log.debug("Stdin cancel listener stopped: %s", e)
+
+    thread = threading.Thread(target=listen, name="bsg-stdin-cancel", daemon=True)
+    thread.start()
+    return thread
+
+
 def _cmd_generate(args) -> int:
+    """Run `generate`. In JSON mode stdout carries events only: sys.stdout is pointed at
+    stderr for the whole run (so a stray print from any library cannot corrupt the
+    stream) and events go to the real stdout, ending with exactly one run_end."""
+    real_stdout = sys.stdout
+    if args.json_progress:
+        sys.stdout = sys.stderr
+    printer = _Printer(None, args.json_progress, real_stdout)
+    code = 4
+    try:
+        code = _generate(args, printer)
+        return code
+    except SystemExit as e:
+        code = 0 if e.code is None else e.code if isinstance(e.code, int) else 4
+        raise
+    finally:
+        printer.end(code)
+        sys.stdout = real_stdout
+
+
+def _generate(args, printer: _Printer) -> int:
     try:
         settings = load_settings()
         project = load_project(args.project_dir, settings)
+        printer.project = project
         validate_templates(project)  # before the lock, the APK scan and any rotation
         selection = _selection(args, project)
     except SettingsError as e:
+        printer.error = str(e)
         _err(str(e))
         return 2
     except ConfigError as e:
+        printer.error = str(e)
         return _config_error(e)
 
     cancel = threading.Event()
-    printer = _Printer(project, args.json_progress)
+    if args.json_progress:
+        start_stdin_cancel_listener(cancel)
     try:
         old = signal.signal(signal.SIGINT, make_sigint_handler(cancel))
     except ValueError:  # not the main thread
@@ -196,20 +308,21 @@ def _cmd_generate(args) -> int:
                     _log.exception("Failed generate %s", project.name)
                     _err(strings_t("error_internal", detail=f"{type(e).__name__}: {e}",
                                    log=project.dir / "logs"))
-                    if args.json_progress:
-                        printer({"event": "run_end", "done": 0, "failed": 0,
-                                 "cancelled": False, "error": f"{type(e).__name__}: {e}"})
+                    printer.error = f"{type(e).__name__}: {e}"
                     return 4
                 _log.info("Completed generate %s", project.name)
             finally:
                 stop_run_log()
     except LockError as e:
+        printer.error = str(e)
         _err(str(e))
         return 3
     except SettingsError as e:
+        printer.error = str(e)
         _err(str(e))
         return 2
     except ConfigError as e:
+        printer.error = str(e)
         return _config_error(e)
     finally:
         if old is not None:
@@ -233,5 +346,12 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    args = _parser().parse_args(argv)
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit as e:
+        if e.code not in (0, None) and "--json-progress" in (sys.argv[1:] if argv is None else argv):
+            printer = _Printer(None, True, sys.stdout)
+            printer.error = strings_t("error_cli_bad_arguments")
+            printer.end(2)
+        raise
     return {"generate": _cmd_generate, "apks": _cmd_apks, "check": _cmd_check}[args.command](args)

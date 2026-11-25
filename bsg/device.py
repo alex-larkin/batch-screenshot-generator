@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -17,6 +18,8 @@ from bsg.fsutil import atomic_write_bytes
 from bsg.settings import Settings, tool_path
 
 _log = logging.getLogger(__name__)
+
+BOOT_PROGRESS_INTERVAL_S = 5  # how often emulator_booting phase events are emitted
 
 _DEMO = ["am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command"]
 
@@ -185,8 +188,10 @@ class EmulatorSession:
                  popen=subprocess.Popen, sleep=time.sleep, clock=time.monotonic,
                  avd_home: Path | None = None, network: str = "data", data_type: str = "4g",
                  work_area_height=winwindow.work_area_height,
-                 send_to_back=winwindow.send_process_windows_to_back):
+                 send_to_back=winwindow.send_process_windows_to_back,
+                 progress: Callable[[dict], None] | None = None):
         self.settings = settings
+        self._progress = progress
         self.device = device
         self.network = network
         self.data_type = data_type
@@ -207,6 +212,16 @@ class EmulatorSession:
         self._started = False
         self._proc = None
         self._open = False
+
+    def _phase(self, phase: str, **extra) -> None:
+        """Report a phase to the progress hook, if any (never raises into the session)."""
+        if self._progress is None:
+            return
+        try:
+            self._progress({"event": "phase", "phase": phase, "device": self.device.name,
+                            **extra})
+        except Exception as e:  # a broken listener must not break the session
+            _log.warning("Phase event %s failed: %s", phase, e)
 
     def _adb_for(self, serial: str) -> Adb:
         adb_path = self._adb_path or tool_path(self.settings, "adb")
@@ -260,6 +275,7 @@ class EmulatorSession:
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
         self._started = True
+        self._phase("emulator_starting")
         return f"emulator-{port}"
 
     def _place_window(self) -> None:
@@ -312,16 +328,33 @@ class EmulatorSession:
 
     def _wait_for_boot(self) -> None:
         total = self.settings.boot_timeout_s
-        deadline = self._clock() + total
-        self.adb.wait_for_device(max(1.0, deadline - self._clock()))
+        begin = self._clock()
+        deadline = begin + total
+        last_report = begin
+        while True:  # wait-for-device in short slices so progress can be reported
+            slice_s = min(float(BOOT_PROGRESS_INTERVAL_S), max(1.0, deadline - self._clock()))
+            try:
+                self.adb.wait_for_device(slice_s)
+                break
+            except AdbTimeout:
+                now = self._clock()
+                if now >= deadline:
+                    raise
+                last_report = now
+                self._phase("emulator_booting", elapsed_s=int(now - begin))
         while True:
             try:
                 if self.adb.shell("getprop", "sys.boot_completed").strip() == "1":
                     self._background_window(final=True)
+                    self._phase("emulator_ready")
                     return
             except AdbError:
                 pass  # transient (adb hiccup while booting); keep polling
             self._background_window()
+            now = self._clock()
+            if now - last_report >= BOOT_PROGRESS_INTERVAL_S:
+                last_report = now
+                self._phase("emulator_booting", elapsed_s=int(now - begin))
             if self._clock() >= deadline:
                 raise AdbTimeout(strings_t(
                     "error_emulator_boot_timeout", avd=self.device.avd, seconds=total))

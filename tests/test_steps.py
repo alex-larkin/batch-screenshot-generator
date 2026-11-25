@@ -184,14 +184,37 @@ def test_back_and_wait():
 def test_scroll_to_swipes_until_visible():
     d = FakeDriver([EMPTY, EMPTY, OK])
     run(d, [{"scroll_to": {"text": "OK", "direction": "up", "max_swipes": 5}}])
-    assert len(swipes(d)) == 2
+    assert len(holds(d)) == 2 and not swipes(d)
+
+
+def test_scroll_to_uses_drag_hold():
+    d = FakeDriver([EMPTY, OK])
+    run(d, [{"scroll_to": {"text": "OK", "direction": "up"}}])
+    assert holds(d) == [("drag_hold", 540, 1800, 540, 600, 0.25, 0.3)]
+    assert not swipes(d)
+
+
+def test_swipe_hold_true_uses_drag_hold():
+    d = FakeDriver()
+    run(d, [{"swipe": {"direction": "up", "hold": True}},
+            {"swipe": {"from": [100, 200], "to": [300, 400], "hold": True}}])
+    assert d.actions == [("drag_hold", 540, 1800, 540, 600, 0.25, 0.3),
+                         ("drag_hold", 100, 200, 300, 400, 0.25, 0.3)]
+
+
+def test_swipe_hold_false_is_a_plain_swipe_and_hold_must_be_bool():
+    d = FakeDriver()
+    run(d, [{"swipe": {"direction": "up", "hold": False}}])
+    assert d.actions == [("swipe", 540, 1800, 540, 600, 0.3)]
+    with pytest.raises(StepError):
+        run(FakeDriver(), [{"swipe": {"direction": "up", "hold": "yes"}}])
 
 
 def test_scroll_to_gives_up():
     d = FakeDriver([EMPTY])
     with pytest.raises(StepError):
         run(d, [{"scroll_to": {"text": "OK", "max_swipes": 3}}])
-    assert len(swipes(d)) == 3
+    assert len(holds(d)) == 3
 
 
 def test_unknown_kind():
@@ -222,10 +245,10 @@ def test_scroll_to_continues_until_centre_on_screen():
     partly = _xml(("OK", (0, 2300, 1080, 3000)))
     d = FakeDriver([partly, OK])
     run(d, [{"scroll_to": {"text": "OK"}}])
-    assert len(swipes(d)) == 1
+    assert len(holds(d)) == 1
     d = FakeDriver([EMPTY, partly, OK])
     run(d, [{"scroll_to": {"text": "OK"}}])
-    assert len(swipes(d)) == 2
+    assert len(holds(d)) == 2
 
 
 @pytest.mark.parametrize("bad", ["5", None, -1, True])
