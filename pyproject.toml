@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["emulator: needs a running Android emulator"]
+pythonpath = ["."]
+addopts = "-m 'not emulator'"

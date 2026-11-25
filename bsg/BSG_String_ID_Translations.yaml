@@ -1,0 +1,347 @@
+# Written by Claude (Claude Sonnet 5.5) on 25 Nov, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+#
+# All user-facing text for Batch Screenshot Generator, keyed by string ID.
+# Placeholders use str.format syntax, e.g. {path}. Untranslated "spa" values are "".
+meta:
+  fallbacks:
+    eng:
+    spa: eng
+strings:
+  error_settings_no_sdk:
+    context: Shown when the Android SDK path is not configured in the machine settings.
+    eng: "The Android SDK path (sdk_root) is not set. Edit {settings_file} and set sdk_root."
+    spa: ""
+  error_settings_tool_missing:
+    context: Shown when an Android SDK tool (adb, emulator or aapt2) cannot be found. {path} is where it was expected.
+    eng: "Android SDK tool not found: {path}"
+    spa: ""
+  error_settings_no_build_tools:
+    context: Shown when the SDK has no build-tools folder containing aapt2.exe. {path} is the build-tools folder.
+    eng: "No build-tools version containing aapt2.exe was found in {path}"
+    spa: ""
+  error_settings_invalid:
+    context: Shown when the machine settings file cannot be parsed. {path} is the settings file; {detail} is the parser message.
+    eng: "The settings file {path} is not valid: {detail}"
+    spa: ""
+  error_settings_emulator_window:
+    context: Shown when emulator_window in the settings file is not an allowed value. {value} is the bad value; {path} is the settings file; {allowed} lists the allowed values.
+    eng: "emulator_window must be one of {allowed}, but {value!r} was found in {path}"
+    spa: ""
+  error_settings_status_bar_network:
+    context: Shown when status_bar_network in the settings file is not an allowed value. {value} is the bad value; {path} is the settings file; {allowed} lists the allowed values.
+    eng: "status_bar_network must be one of {allowed}, but {value!r} was found in {path}"
+    spa: ""
+  error_settings_status_bar_data_type:
+    context: Shown when status_bar_data_type in the settings file is not a non-empty text value (for example 4g or lte). {value} is what was found; {path} is the settings file.
+    eng: "status_bar_data_type must be a non-empty text value such as 4g or lte, but {value!r} was found in {path}"
+    spa: ""
+  error_config_not_found:
+    context: Shown when a project folder has no project.yaml. {path} is the expected file.
+    eng: "Project file not found: {path}"
+    spa: ""
+  error_config_yaml:
+    context: Shown when project.yaml is not valid YAML. {path} is the file; {detail} is the parser message.
+    eng: "{path} is not valid YAML: {detail}"
+    spa: ""
+  error_config_missing_key:
+    context: Shown when a required key is missing from project.yaml. {where} is the YAML path of the parent; {key} is the missing key.
+    eng: "{where}: missing required key '{key}'"
+    spa: ""
+  error_config_wrong_type:
+    context: Shown when a value in project.yaml has the wrong kind. {where} is the YAML path; {expected} describes what is needed (e.g. a mapping, a list, a number).
+    eng: "{where}: expected {expected}"
+    spa: ""
+  error_config_bad_value:
+    context: Shown when a value in project.yaml is not one of the allowed choices. {where} is the YAML path; {value} is what was found; {expected} lists the allowed values.
+    eng: "{where}: invalid value '{value}' (expected {expected})"
+    spa: ""
+  error_config_unknown_ref:
+    context: Shown when project.yaml names a screen, asset, device or app that is not defined. {where} is the YAML path; {kind} is what was looked up; {name} is the unknown name.
+    eng: "{where}: unknown {kind} '{name}'"
+    spa: ""
+  error_config_duplicate:
+    context: Shown when a name that must be unique (app code, shot slug) appears twice. {where} is the YAML path; {kind} is what is duplicated; {name} is the repeated value.
+    eng: "{where}: duplicate {kind} '{name}'"
+    spa: ""
+  error_config_exactly_one:
+    context: Shown when an entry must have exactly one of several keys. {where} is the YAML path; {keys} lists the alternatives.
+    eng: "{where}: exactly one of {keys} is required"
+    spa: ""
+  error_config_unknown_placeholder:
+    context: Shown when a name template uses a placeholder that does not exist. {name} is the placeholder; {template} is the whole template; {known} lists valid ones.
+    eng: "Unknown placeholder '{{{name}}}' in \"{template}\" (valid: {known})"
+    spa: ""
+  error_config_placeholder_no_value:
+    context: Shown when a name template needs a placeholder for which no value was supplied. {name} is the placeholder; {template} is the whole template.
+    eng: "No value was supplied for placeholder '{{{name}}}' in \"{template}\""
+    spa: ""
+  error_selector_empty:
+    context: Shown when a selector in a project file is empty or has no id/desc/text/class matcher.
+    eng: "Selector {selector} needs at least one of: id, desc, text, class."
+    spa: ""
+  error_selector_unknown_key:
+    context: Shown when a selector uses a key that is not supported. {key} is the key; {selector} is the whole selector.
+    eng: "Unknown selector key '{key}' in {selector}. Allowed keys: id, desc, text, class, within, index, child."
+    spa: ""
+  error_selector_bad_value:
+    context: Shown when a selector key has a value of the wrong type. {key} is the key; {expected} describes the expected type.
+    eng: "Selector key '{key}' must be {expected}, in {selector}."
+    spa: ""
+  error_hierarchy_invalid:
+    context: Shown when the UI dump from the device is not valid XML. {detail} is the parser message.
+    eng: "The device UI dump could not be parsed: {detail}"
+    spa: ""
+  error_apk_no_package_line:
+    context: Shown when aapt2 output has no package name, version code and version name.
+    eng: "Could not find the package name, version code and version name in the APK details."
+    spa: ""
+  error_apk_read_failed:
+    context: Shown when aapt2 cannot read an APK. {file} is the APK file name; {detail} is the reason.
+    eng: "Could not read {file}: {detail}"
+    spa: ""
+  error_apk_timeout:
+    context: Shown when aapt2 takes too long to read an APK. {file} is the APK file name; {seconds} is the time limit.
+    eng: "Reading {file} took longer than {seconds} seconds."
+    spa: ""
+  error_apk_none_for_package:
+    context: Shown when no APK in the folder has the requested package name. {package} is the package; {folder} is the APK folder.
+    eng: "No APK for package {package} was found in {folder}."
+    spa: ""
+  error_anchor_missing:
+    context: Shown when an overlay is anchored to a screen element that is not on the screen. {selector} is the selector as compact JSON; {app} is the app code.
+    eng: "No element matching {selector} was found on the screen for app {app}."
+    spa: ""
+  error_anchor_offscreen:
+    context: Shown when an overlay's anchor element exists but is not visible on the screen. {selector} is the selector as compact JSON; {app} is the app code.
+    eng: "The element matching {selector} is not visible on the screen for app {app}."
+    spa: ""
+  error_overlay_unknown_asset:
+    context: Shown when an overlay asset, or the asset an app swaps it for, is not defined in the project. {asset} is the asset name; {app} is the app code.
+    eng: "Asset '{asset}' is not defined in the project (needed for app {app})."
+    spa: ""
+  msg_manifest_corrupt:
+    context: Warning shown when the cache manifest could not be read and was set aside. {path} is the manifest file; {backup} is where it was renamed to; {detail} is the reason.
+    eng: "The cache manifest {path} could not be read ({detail}). It was renamed to {backup} and the cache will be rebuilt."
+    spa: ""
+  error_adb_timeout:
+    context: Shown when an adb command does not finish in time. {cmd} is the command line; {seconds} the time limit.
+    eng: "adb command timed out after {seconds} s: {cmd}"
+    spa: ""
+  error_adb_failed:
+    context: Shown when an adb command exits with an error. {cmd} is the command line; {code} the exit code; {stderr} its error output.
+    eng: "adb command failed (exit {code}): {cmd}\n{stderr}"
+    spa: ""
+  error_emulator_boot_timeout:
+    context: Shown when an emulator has not finished booting in time. {avd} is the virtual device name; {seconds} the time limit.
+    eng: "The emulator {avd} did not finish booting within {seconds} s."
+    spa: ""
+  error_emulator_no_port:
+    context: Shown when no free emulator port is available.
+    eng: "No free emulator port was found (5554 to 5584)."
+    spa: ""
+  error_device_parse:
+    context: Shown when device output cannot be understood. {what} is the command; {text} is its output.
+    eng: "Could not read the result of '{what}': {text}"
+    spa: ""
+  error_step_unknown_kind:
+    context: Shown when a screen step in project.yaml uses an unknown kind. {index} is the 1-based step number; {kind} the kind used; {known} the valid kinds.
+    eng: "Step {index} ('{kind}') is not a known step. Known steps: {known}."
+    spa: ""
+  error_step_malformed:
+    context: Shown when a screen step is not written as a single kind with its value. {index} is the 1-based step number; {kind} what was found.
+    eng: "Step {index} ('{kind}') is malformed. Write each step as one kind with its value, for example 'tap: {{text: OK}}'."
+    spa: ""
+  error_step_bad_value:
+    context: Shown when a screen step has a missing or invalid value. {index} is the 1-based step number; {kind} the step kind; {detail} what is wrong.
+    eng: "Step {index} ('{kind}') is invalid: {detail}"
+    spa: ""
+  error_step_point_offscreen:
+    context: Shown when the point a tap or drag step aims at is not on the screen. {index} is the 1-based step number; {kind} the step kind; {x} and {y} the screen pixel aimed at.
+    eng: "Step {index} ('{kind}') aims at ({x}, {y}), which is outside the screen"
+    spa: ""
+  error_step_no_scheme:
+    context: Shown when a deep_link step is used for an app that has no scheme. {index} is the 1-based step number; {kind} the step kind; {app} the app code.
+    eng: "Step {index} ('{kind}') needs a deep-link scheme, but app {app} has none."
+    spa: ""
+  error_step_selector:
+    context: Shown when a step's selector is invalid. {index} is the 1-based step number; {kind} the step kind; {detail} the selector problem.
+    eng: "Step {index} ('{kind}') has an invalid selector. {detail}"
+    spa: ""
+  error_step_timeout:
+    context: Shown when an element does not appear in time. {index} is the 1-based step number; {kind} the step kind; {selector} the selector; {seconds} the time waited.
+    eng: "Step {index} ('{kind}'): the element {selector} did not appear within {seconds} s."
+    spa: ""
+  error_step_scroll_failed:
+    context: Shown when scroll_to never finds its element. {index} is the 1-based step number; {kind} the step kind; {selector} the selector; {swipes} the swipes tried.
+    eng: "Step {index} ('{kind}'): the element {selector} was not found after {swipes} swipes."
+    spa: ""
+  error_step_not_aligned:
+    context: Shown when scroll_to_top moved the page the allowed number of times and the element was still not at the top. {index} is the 1-based step number; {kind} the step kind; {selector} the selector; {moves} the moves tried.
+    eng: "Step {index} ('{kind}'): the element {selector} was still not at the top after {moves} moves."
+    spa: ""
+  error_step_unreadable_dump:
+    context: Shown when the device screen dump stayed unreadable until the step timed out. {index} is the 1-based step number; {kind} the step kind.
+    eng: "Step {index} ('{kind}'): the device screen could not be read (the UI dump was not readable)."
+    spa: ""
+  error_capture_failed:
+    context: Shown when capturing a screenshot fails. {app} is the app code; {screen} the screen name; {detail} the cause.
+    eng: "Capture failed for app {app}, screen '{screen}': {detail}"
+    spa: ""
+  error_capture_not_png:
+    context: Shown, as the cause of a capture failure, when the device screenshot is not a PNG image.
+    eng: "the device screenshot was not a PNG image"
+    spa: ""
+  error_capture_clear_failed:
+    context: Shown, as the cause of a capture failure, when resetting the app's data failed. {package} is the app package; {output} is what the device printed.
+    eng: "Could not clear the data of {package} (pm clear said: {output})"
+    spa: ""
+  warning_anchor_moved:
+    context: Warning after composing a shot, when an anchored overlay's element moved since the previous capture. {app} is the app code; {set} the image set; {nn} the 2-digit shot number; {slug} the shot slug; {device} the device; {overlay} the 1-based overlay number; {distance} the distance moved in screen pixels; {limit} the allowed distance.
+    eng: "App {app}, {set} shot {nn} ({slug}) on {device}: overlay {overlay} is anchored {distance} px away from where it was in the previous capture (more than {limit} px). Check that it still points at the right element."
+    spa: ""
+  error_shot_no_capture:
+    context: Shown when a shot cannot be composed because its screen has no usable capture. {app} is the app code; {screen} the screen name; {device} the device.
+    eng: "There is no capture of screen '{screen}' for app {app} on {device}."
+    spa: ""
+  error_install_failed:
+    context: Shown when installing an APK on the emulator fails. {apk} is the APK file name; {device} the device; {detail} the cause.
+    eng: "Could not install {apk} on {device}: {detail}"
+    spa: ""
+  error_session_failed:
+    context: Shown when the emulator for a device cannot be started or prepared. {device} is the device name; {detail} the cause.
+    eng: "Could not start or prepare the emulator for {device}: {detail}"
+    spa: ""
+  summary_shot_failed:
+    context: One line of the run summary's failure list. {set} is the image set; {nn} the 2-digit shot number; {slug} the shot slug; {app} the app code; {device} the device; {detail} the cause.
+    eng: "{set} shot {nn} ({slug}) for {app} on {device}: {detail}"
+    spa: ""
+  error_project_locked:
+    context: "Shown (exit code 3) when another run, user or machine holds the project lock. {user}, {machine} and {started} come from the lock file."
+    eng: "The project is locked by {user} on {machine} (since {started}). Wait for that run to finish, or use --force-unlock if you are sure it is not running."
+    spa: ""
+  error_cli_unknown_name:
+    context: "Shown when --set or --app names something the project does not have. {kind} is 'image set' or 'app code'; {name} is what was typed."
+    eng: "This project has no {kind} named '{name}'."
+    spa: ""
+  cli_cancelling:
+    context: "Shown on the first Ctrl+C: the run finishes its current job, then stops."
+    eng: "Stopping after the current job finishes (press Ctrl+C again to quit immediately)..."
+    spa: ""
+  cli_run_start:
+    context: "First line of a run. {captures} and {shots} are the numbers of captures and shots planned."
+    eng: "Planned {captures} capture(s) and {shots} shot(s)."
+    spa: ""
+  cli_capture_ok:
+    context: "One progress line: a capture succeeded. {app} app code; {device} device; {screen} screen name. {error} is unused."
+    eng: "✓ {app} {device} capture {screen}"
+    spa: ""
+  cli_capture_failed:
+    context: "One progress line: a capture failed. {app} app code; {device} device; {screen} screen name; {error} the cause."
+    eng: "✗ {app} {device} capture {screen}: {error}"
+    spa: ""
+  cli_shot_ok:
+    context: "One progress line: a shot was exported. {app} app code; {device} device; {nn} 2-digit shot number; {slug} shot slug. {error} is unused."
+    eng: "✓ {app} {device} {nn} {slug}"
+    spa: ""
+  cli_shot_failed:
+    context: "One progress line: a shot failed. {app} app code; {device} device; {nn} 2-digit shot number; {slug} shot slug; {error} the cause."
+    eng: "✗ {app} {device} {nn} {slug}: {error}"
+    spa: ""
+  cli_warning:
+    context: "One progress line: a warning. {message} is the warning text."
+    eng: "! {message}"
+    spa: ""
+  cli_summary:
+    context: "Summary at the end of a run. {done} jobs done; {failed} failed; {warnings} warnings; {folder} the output folder."
+    eng: "Done: {done}. Failed: {failed}. Warnings: {warnings}. Output folder: {folder}"
+    spa: ""
+  cli_summary_failures:
+    context: "Heading above the list of failures at the end of a run."
+    eng: "Failures:"
+    spa: ""
+  cli_summary_cancelled:
+    context: "Last line when the run was cancelled with Ctrl+C."
+    eng: "The run was cancelled; run it again to continue where it stopped."
+    spa: ""
+  cli_check_ok:
+    context: "First line of 'check' when project.yaml is valid. {name} is the project name."
+    eng: "Project '{name}' is valid."
+    spa: ""
+  cli_check_apps:
+    context: "'check' output: the apps. {count} how many; {names} their codes."
+    eng: "Apps ({count}): {names}"
+    spa: ""
+  cli_check_devices:
+    context: "'check' output: the devices. {count} how many; {names} their names."
+    eng: "Devices ({count}): {names}"
+    spa: ""
+  cli_check_screens:
+    context: "'check' output: the screens. {count} how many; {names} their names."
+    eng: "Screens ({count}): {names}"
+    spa: ""
+  cli_check_set:
+    context: "'check' output: one image set. {name} its name; {count} its number of shots; {devices} its devices."
+    eng: "Image set {name}: {count} shot(s) on {devices}"
+    spa: ""
+  cli_apk_skipped:
+    context: "'apks' output: a file that could not be read. {file} the file name; {reason} the cause."
+    eng: "! Skipped {file}: {reason}"
+    spa: ""
+  cli_apk_col_package:
+    context: "'apks' table column heading."
+    eng: "Package"
+    spa: ""
+  cli_apk_col_file:
+    context: "'apks' table column heading: the newest APK file."
+    eng: "Newest file"
+    spa: ""
+  cli_apk_col_version:
+    context: "'apks' table column heading."
+    eng: "Version"
+    spa: ""
+  cli_apk_col_schemes:
+    context: "'apks' table column heading: the app's deep-link URL schemes."
+    eng: "Schemes"
+    spa: ""
+  error_internal:
+    context: Shown (exit code 4) when the run stopped on an unexpected error. {detail} is the error type and message; {log} is the project's logs folder, which holds the full traceback.
+    eng: "The run stopped on an unexpected error: {detail}. The full details are in the newest log in {log}."
+    spa: ""
+  error_apk_folder_missing:
+    context: Shown (exit code 2) when the folder given to the 'apks' command does not exist. {folder} is the folder.
+    eng: "The APK folder was not found: {folder}"
+    spa: ""
+  warning_apk_skipped:
+    context: Warning when an .apk file in the APK folder could not be read and was left out. {file} is the file name; {reason} the cause.
+    eng: "Skipped {file}: it could not be read ({reason})."
+    spa: ""
+  error_apk_unreadable_for_app:
+    context: Shown when an unreadable .apk file matches an app's apk pattern, so its newest build is unknown and the run stops before any work. {app} is the app code; {files} the unreadable file names; {pattern} the app's apk pattern from project.yaml.
+    eng: "App {app}: {files} matches its apk pattern '{pattern}' but could not be read, so the newest build is unknown. Fix or remove the file, then run again."
+    spa: ""
+  error_rotation_failed:
+    context: Shown when moving the previous release aside failed (for example a file locked by Dropbox). The run stops before any work and resumes the move next time. {detail} is the cause.
+    eng: "Could not move the previous release into previous_version_images: {detail}. Nothing was lost; run again to finish the move."
+    spa: ""
+  warning_manifest_save_failed:
+    context: Warning (shown once per run) when the cache manifest could not be saved; the run continues. {path} is the manifest file; {detail} the cause.
+    eng: "Could not save the cache record {path}: {detail}. The run continues and will try again."
+    spa: ""
+  warning_manifest_not_saved:
+    context: Warning at the end of a run when the cache manifest still could not be saved. {path} is the manifest file.
+    eng: "The cache record {path} could not be saved at the end of the run either, so the next run may redo some of this run's work."
+    spa: ""
+  warning_stale_output_removed:
+    context: Warning for each old output file deleted because no shot produces it any more (shot, app or device removed). {path} is the file, relative to the project folder.
+    eng: "Removed {path}: no shot produces it any more."
+    spa: ""
+  warning_output_remove_failed:
+    context: Warning when an old output file could not be deleted (it is retried next run). {path} is the file, relative to the project folder; {detail} the cause.
+    eng: "Could not remove the old output file {path}: {detail}"
+    spa: ""
+  error_emulator_not_responding:
+    context: Shown for each remaining capture on a device after its emulator timed out several times in a row. {device} is the device; {count} the number of timeouts in a row.
+    eng: "The emulator for {device} is not responding ({count} adb timeouts in a row), so its remaining captures were skipped. Restart the emulator and run again."
+    spa: ""

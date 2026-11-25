@@ -1,0 +1,5 @@
+local_projects/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
