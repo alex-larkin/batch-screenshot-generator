@@ -4,7 +4,6 @@
 """End to end: the real pipeline against the real QXH app on the phone emulator."""
 
 import threading
-from pathlib import Path
 
 import pytest
 import yaml
@@ -14,14 +13,12 @@ from bsg import pipeline
 from bsg.config import load_project
 from bsg.pipeline import Selection
 from bsg.settings import Settings
-
-SDK = Path(r"C:\sdk3")
-APK_FOLDER = Path(r"C:\Dropbox\App Builder\Scripture Apps\Apk Output")
+from local_paths import APK_FOLDER, SDK, SKIP_NO_APK, SKIP_NO_SDK, has_adb
 
 pytestmark = pytest.mark.emulator
 
 PROJECT = {
-    "project": {"name": "E2E", "apk_folder": str(APK_FOLDER)},
+    "project": {"name": "E2E", "apk_folder": str(APK_FOLDER or "")},
     "apps": [{"code": "QXH", "order": 1, "name": "QXH", "package": "org.jawca.panatawabiblia.qxh",
               "apk": "org.jawca.panatawabiblia.qxh-*.apk", "scheme": "panatawabiblia-qxh"}],
     "devices": {"phone": {"avd": "BSG_Phone_API36", "orientation": "portrait"}},
@@ -50,10 +47,10 @@ PROJECT = {
 
 @pytest.fixture
 def env(tmp_path):
-    if not (SDK / "platform-tools" / "adb.exe").is_file():
-        pytest.skip("Android SDK not found at C:/sdk3")
-    if not any(APK_FOLDER.glob("org.jawca.panatawabiblia.qxh-*.apk")):
-        pytest.skip("QXH APK not found")
+    if not has_adb():
+        pytest.skip(SKIP_NO_SDK)
+    if not (APK_FOLDER and any(APK_FOLDER.glob("org.jawca.panatawabiblia.qxh-*.apk"))):
+        pytest.skip(SKIP_NO_APK)
     proj = tmp_path / "proj"
     (proj / "assets").mkdir(parents=True)
     hand = Image.new("RGBA", (60, 90), (0, 0, 0, 0))

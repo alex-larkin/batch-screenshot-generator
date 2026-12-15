@@ -13,10 +13,8 @@ from bsg.device import EmulatorSession
 from bsg.settings import Settings
 from bsg.steps import U2Driver
 
-SDK = Path(r"C:\sdk3")
-APK = Path(r"C:\Dropbox\App Builder\Scripture Apps\Apk Output"
-           r"\org.jawca.panatawabiblia.qxh-14.7.2.apk")
-PKG = "org.jawca.panatawabiblia.qxh"
+from local_paths import QXH_APK as APK, QXH_PACKAGE as PKG, SDK, SKIP_NO_APK, SKIP_NO_SDK, has_adb
+
 APP = AppSpec(code="qxh", order=1, name="QXH", package=PKG, apk=str(APK),
               scheme="panatawabiblia-qxh")
 
@@ -25,10 +23,10 @@ pytestmark = pytest.mark.emulator
 
 @pytest.fixture
 def session(tmp_path):
-    if not (SDK / "platform-tools" / "adb.exe").is_file():
-        pytest.skip("Android SDK not found at C:/sdk3")
-    if not APK.is_file():
-        pytest.skip("QXH APK not found")
+    if not has_adb():
+        pytest.skip(SKIP_NO_SDK)
+    if not (APK and APK.is_file()):
+        pytest.skip(SKIP_NO_APK)
     settings = Settings(sdk_root=SDK, projects_dir=tmp_path)
     with EmulatorSession(settings, DeviceSpec("phone", "BSG_Phone_API36", "portrait")) as sess:
         sess.adb.install(APK)

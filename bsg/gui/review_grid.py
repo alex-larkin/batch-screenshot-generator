@@ -283,7 +283,7 @@ class ReviewPanel(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        if not self._split_set:  # first show only: then it is wherever Alex dragged it
+        if not self._split_set:  # first show only: then it is wherever the user dragged it
             self._split_set = True
             width = max(self.splitter.width(), 2)
             self.splitter.setSizes([width * 3 // 5, width - width * 3 // 5])

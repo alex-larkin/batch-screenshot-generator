@@ -2,7 +2,7 @@
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
 """Selectors against real UI dumps. The dumps are private: set BSG_PRIVATE_FIXTURES to the
-folder holding them (alex-tools/images/Batch_Screenshot_Generator/fixtures). Skipped if unset."""
+folder holding them (kept outside this repo). Skipped if unset."""
 
 import os
 from pathlib import Path

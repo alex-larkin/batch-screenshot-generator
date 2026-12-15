@@ -27,6 +27,12 @@ C:\venvs\batch_screenshot_generator\Scripts\python -m pytest --verbose
 
 Tests that need a running Android emulator are marked `emulator` and skipped by default. Run them with `C:\venvs\batch_screenshot_generator\Scripts\python -m pytest -m emulator` (`-m` selects tests by marker; it has no long form).
 
+Tests that use the real Android SDK or a real APK find them through environment variables, so no machine paths are in the code (details in `tests/local_paths.py`):
+- `BSG_TEST_SDK`: the Android SDK folder. If unset, `sdk_root` from the settings file is used.
+- `BSG_TEST_APK_FOLDER`: a folder holding the published QXH app (`org.jawca.panatawabiblia.qxh-14.7.2.apk`).
+
+A test whose SDK or APK can't be found is skipped, not failed.
+
 ## Desktop app
 
 ```
@@ -53,7 +59,7 @@ Run from the repo folder with the tool's virtual environment:
 C:\venvs\batch_screenshot_generator\Scripts\python -m bsg check local_projects\x
 C:\venvs\batch_screenshot_generator\Scripts\python -m bsg generate local_projects\x
 C:\venvs\batch_screenshot_generator\Scripts\python -m bsg generate local_projects\x --set onboarding --app QUR --shot 4 --recapture
-C:\venvs\batch_screenshot_generator\Scripts\python -m bsg apks "C:\Dropbox\App Builder\Apk Output"
+C:\venvs\batch_screenshot_generator\Scripts\python -m bsg apks "<your APK folder>"
 ```
 
 - `check` validates `project.yaml` only (no emulator or aapt2 needed).

@@ -3,3 +3,4 @@ local_projects/
 __pycache__/
 *.pyc
 .pytest_cache/
+scratchpad.md

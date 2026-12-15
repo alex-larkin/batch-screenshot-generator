@@ -19,9 +19,10 @@ from bsg.apks import (
     scan_folder,
 )
 
+from local_paths import QXH_APK, aapt2
+
 FIX = Path(__file__).parent / "fixtures"
-AAPT2 = Path(r"C:\sdk3\build-tools\36.1.0\aapt2.exe")
-QXH_APK = Path(r"C:\Dropbox\App Builder\Scripture Apps\Apk Output\org.jawca.panatawabiblia.qxh-14.7.2.apk")
+AAPT2 = aapt2()
 
 
 def info(code=1, name="14.7.1", path="x-14.7.1.apk", mtime=0.0, package="p"):
@@ -200,7 +201,8 @@ def test_newest_apk(monkeypatch, tmp_path):
         newest_apk(tmp_path, "org.nope", Path("aapt2.exe"), 5)
 
 
-@pytest.mark.skipif(not (AAPT2.exists() and QXH_APK.exists()), reason="aapt2 or QXH APK missing")
+@pytest.mark.skipif(not (AAPT2 and QXH_APK and QXH_APK.is_file()),
+                    reason="aapt2 or QXH APK missing (see tests/local_paths.py)")
 def test_read_apk_real_qxh():
     got = read_apk(QXH_APK, AAPT2, 60)
     assert got.package == "org.jawca.panatawabiblia.qxh"

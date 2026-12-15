@@ -76,7 +76,7 @@ def test_dialog_opens_with_the_4g_overlay_and_a_disabled_data_type(dialog):
 
 
 def test_offline_note_shows_for_the_choices_that_capture_in_airplane_mode(dialog):
-    """Alex, 15 Dec: the GUI must say that the 4G icon (and `none`) cannot be used for
+    """The GUI must say that the 4G icon (and `none`) cannot be used for
     shots that need the internet, since those captures run in airplane mode."""
     for network, offline in (("4g_overlay", True), ("none", True), ("data", False),
                              ("wifi", False), ("both", False)):
