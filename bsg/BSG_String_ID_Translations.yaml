@@ -9,6 +9,30 @@ meta:
     eng:
     spa: eng
 strings:
+  shortcut_description:
+    context: Tooltip (Comment) of the desktop shortcut that starts the app.
+    eng: "Capture and compose app screenshots on Android emulators"
+    spa: ""
+  shortcut_created:
+    context: Shown after the desktop shortcut was made. {path} is the shortcut file.
+    eng: "Desktop shortcut created: {path}"
+    spa: ""
+  shortcut_cli_description:
+    context: Help text of the command that makes the desktop shortcut.
+    eng: "Put a shortcut that starts Batch Screenshot Generator on the Desktop."
+    spa: ""
+  shortcut_cli_folder_help:
+    context: Help text of the --folder option of the desktop shortcut command.
+    eng: "put the shortcut in this folder instead of the Desktop"
+    spa: ""
+  error_shortcut_no_pythonw:
+    context: Shown when the desktop shortcut cannot be made because the virtual environment has no pythonw.exe. {path} is where it was expected.
+    eng: "Cannot make the shortcut: {path} was not found. Run this with the tool's virtual environment (see README, Setup)."
+    spa: ""
+  error_shortcut_failed:
+    context: Shown when Windows refused to create the desktop shortcut. {detail} is the error from Windows.
+    eng: "Cannot make the desktop shortcut: {detail}"
+    spa: ""
   error_settings_no_sdk:
     context: Shown when the Android SDK path is not configured in the machine settings.
     eng: "The Android SDK path (sdk_root) is not set. Edit {settings_file} and set sdk_root."
@@ -137,6 +161,10 @@ strings:
     context: Shown when an emulator has not finished booting in time. {avd} is the virtual device name; {seconds} the time limit.
     eng: "The emulator {avd} did not finish booting within {seconds} s."
     spa: ""
+  error_emulator_exited:
+    context: Shown when the emulator program closes while it is still starting. {avd} is the virtual device name; {code} its exit code.
+    eng: "The emulator {avd} closed before it finished starting (exit code {code})."
+    spa: ""
   error_emulator_no_port:
     context: Shown when no free emulator port is available.
     eng: "No free emulator port was found (5554 to 5584)."
@@ -200,6 +228,18 @@ strings:
   warning_anchor_moved:
     context: Warning after composing a shot, when an anchored overlay's element moved since the previous capture. {app} is the app code; {set} the image set; {nn} the 2-digit shot number; {slug} the shot slug; {device} the device; {overlay} the 1-based overlay number; {distance} the distance moved in screen pixels; {limit} the allowed distance.
     eng: "App {app}, {set} shot {nn} ({slug}) on {device}: overlay {overlay} is anchored {distance} px away from where it was in the previous capture (more than {limit} px). Check that it still points at the right element."
+    spa: ""
+  warning_status_bar_4g_battery:
+    context: Warning after composing a shot when the 4G status-bar icon was not added because the battery icon is not where it is on the supported phone layout (another screen size, or a status bar this tool does not know). {app} is the app code; {set} the image set; {nn} the 2-digit shot number; {slug} the shot slug; {device} the device.
+    eng: "App {app}, {set} shot {nn} ({slug}) on {device}: the 4G icon was not added, because the status bar's battery icon is not where this tool expects it."
+    spa: ""
+  warning_status_bar_4g_busy:
+    context: Warning after composing a shot when the 4G status-bar icon was not added because something already appears where it goes (for example a satellite icon in a capture taken before airplane mode was used, or an icon of the app). Recapturing usually fixes it. {app} is the app code; {set} the image set; {nn} the 2-digit shot number; {slug} the shot slug; {device} the device.
+    eng: "App {app}, {set} shot {nn} ({slug}) on {device}: the 4G icon was not added, because another icon is already where it goes. Recapture this shot (tick Re-capture) and check it again."
+    spa: ""
+  warning_status_bar_icon:
+    context: Warning on every capture of a device whose emulator would not show the demo mobile-data icon (Android demo mode ignored it, even after restarting the status bar). {data_type} is the icon, e.g. 4G; {device} the device name.
+    eng: "The status bar may not show the {data_type} icon on {device}: the emulator's demo mode did not accept it."
     spa: ""
   error_shot_no_capture:
     context: Shown when a shot cannot be composed because its screen has no usable capture. {app} is the app code; {screen} the screen name; {device} the device.
@@ -437,6 +477,14 @@ strings:
     context: Label of the status bar network choice in the settings dialog.
     eng: "Status bar network"
     spa: ""
+  gui_settings_offline_note:
+    context: Note under the status bar choice in the settings dialog, shown when the choice captures in airplane mode (the 4G icon added by the tool, or no network icons).
+    eng: "Screenshots with this choice are taken in airplane mode, so a shot that needs the internet (for example streaming audio or downloading) will not work. For such shots choose Mobile data, Wi-Fi or both, which show Android's own icons (these sometimes come out wrong on Android 16 emulators)."
+    spa: ""
+  gui_settings_status_bar_data_type:
+    context: "Label of the mobile-data badge field in the settings dialog (e.g. 4g, lte). Disabled when the status bar shows no mobile data."
+    eng: "Mobile data type"
+    spa: ""
   gui_settings_browse:
     context: Button next to a folder field that opens a folder picker.
     eng: "Browse…"
@@ -468,6 +516,14 @@ strings:
   gui_window_normal:
     context: "Emulator window choice: the window is placed at the left-middle of the screen and left on top."
     eng: "Normal (on top)"
+    spa: ""
+  gui_network_4g_overlay:
+    context: "Status bar choice (the default): a 4G icon with full signal bars is drawn onto each screenshot by this tool; the capture itself runs offline in airplane mode."
+    eng: "4G icon, added by this tool (offline)"
+    spa: ""
+  gui_network_none:
+    context: "Status bar choice: the screenshots show no network icons, only the clock and battery."
+    eng: "None (hide network icons)"
     spa: ""
   gui_network_data:
     context: "Status bar choice: the screenshots show mobile-data signal only."
@@ -593,7 +649,119 @@ strings:
     context: "Question asked when the window is closed during a run."
     eng: "A run is still in progress. Cancel it and close?"
     spa: ""
-  gui_review_not_available:
-    context: Placeholder shown when Review is clicked before the review screen exists.
-    eng: "Reviewing is not available yet."
+  gui_review_title:
+    context: "Window-independent heading of the review screen; {project} is the project name."
+    eng: "Review: {project}"
+    spa: ""
+  gui_review_set_label:
+    context: "Label of the image-set picker on the review screen."
+    eng: "Image set:"
+    spa: ""
+  gui_review_regenerate:
+    context: "Button that regenerates the selected cells of the review grid."
+    eng: "Regenerate selected"
+    spa: ""
+  gui_review_recapture:
+    context: "Checkbox on the review screen: capture fresh screenshots from the emulator as well."
+    eng: "Re-capture"
+    spa: ""
+  gui_review_recapture_tip:
+    context: "Tooltip of the Re-capture checkbox."
+    eng: "Also capture new screenshots from the emulator, instead of reusing the saved ones."
+    spa: ""
+  gui_review_reload:
+    context: "Button that re-reads the review grid from disk."
+    eng: "Reload"
+    spa: ""
+  gui_review_back:
+    context: "Button that returns from the review screen to the home screen."
+    eng: "Back"
+    spa: ""
+  gui_review_selected_count:
+    context: "Status line of the review screen; {count} is the number of selected cells."
+    eng: "{count} selected"
+    spa: ""
+  gui_review_no_selection:
+    context: "Status line shown when Regenerate selected is clicked with nothing selected."
+    eng: "Select one or more cells first."
+    spa: ""
+  gui_review_load_error:
+    context: "Error shown when the review grid cannot be opened; {detail} is the reason."
+    eng: "Could not open the review: {detail}"
+    spa: ""
+  gui_review_no_image_sets:
+    context: "Status line of the review screen when the project defines no image sets."
+    eng: "This project has no image sets yet."
+    spa: ""
+  gui_review_badge_failed:
+    context: "Tooltip of a failed cell; {error} is the engine's message."
+    eng: "Failed: {error}"
+    spa: ""
+  gui_review_badge_failed_old:
+    context: "Added to a failed cell's tooltip when an older good image is shown dimmed."
+    eng: "The dimmed picture is the last good image."
+    spa: ""
+  gui_review_badge_stale:
+    context: "Tooltip of an out-of-date cell."
+    eng: "Out of date: the next run will redo this."
+    spa: ""
+  gui_review_badge_warning:
+    context: "Tooltip of a cell with warnings; {warnings} is a list, one per line."
+    eng: "Warnings: {warnings}"
+    spa: ""
+  gui_review_badge_override:
+    context: "Tooltip line for a cell that used a per-app override."
+    eng: "A per-app override was used."
+    spa: ""
+  gui_review_missing:
+    context: "Text of a cell with no image yet."
+    eng: "Not generated yet"
+    spa: ""
+  gui_review_view_title:
+    context: "Caption of the review screen's preview panel; {app} is the app code, {nn} the two-digit shot number, {slug} the shot name."
+    eng: "{app} · {nn} {slug}"
+    spa: ""
+  gui_review_view_unreadable:
+    context: "Text shown in the preview panel when the image file cannot be read."
+    eng: "This image could not be read."
+    spa: ""
+  gui_review_preview_none:
+    context: "Text of the preview panel before any grid cell is chosen."
+    eng: "Click a picture in the grid to see it here."
+    spa: ""
+  gui_review_zoom_fit:
+    context: "Short button in the preview panel: shrink the picture to fit the panel."
+    eng: "Fit"
+    spa: ""
+  gui_review_zoom_fit_tip:
+    context: "Tooltip of the Fit button."
+    eng: "Shrink the picture to fit the panel (Ctrl+0)."
+    spa: ""
+  gui_review_zoom_actual:
+    context: "Short button in the preview panel: show the picture at its real size."
+    eng: "1:1"
+    spa: ""
+  gui_review_zoom_actual_tip:
+    context: "Tooltip of the 1:1 button."
+    eng: "Show the picture at its real size, one image pixel per screen pixel (Ctrl+1)."
+    spa: ""
+  gui_review_zoom_in:
+    context: "Short button in the preview panel: zoom in."
+    eng: "+"
+    spa: ""
+  gui_review_zoom_in_tip:
+    context: "Tooltip of the zoom-in button."
+    eng: "Zoom in (Ctrl++, or Ctrl+mouse wheel). Drag the picture to move it."
+    spa: ""
+  gui_review_zoom_out:
+    context: "Short button in the preview panel: zoom out."
+    eng: "−"
+    spa: ""
+  gui_review_zoom_out_tip:
+    context: "Tooltip of the zoom-out button."
+    eng: "Zoom out (Ctrl+-, or Ctrl+mouse wheel)."
+    spa: ""
+  gui_review_zoom_percent:
+    context: "Zoom level shown in the preview panel; {percent} is a whole number."
+    eng: "{percent}%"
     spa: ""

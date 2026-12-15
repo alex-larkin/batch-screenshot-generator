@@ -20,6 +20,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
 from bsg import strings_t
+from bsg.winwindow import NO_CONSOLE
 
 _log = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ class Worker(QObject):
             try:
                 result = subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
                                         capture_output=True, timeout=TASKKILL_TIMEOUT_S,
-                                        check=False)
+                                        check=False, creationflags=NO_CONSOLE)
                 _log.info("taskkill /PID %d /T /F exited %d", pid, result.returncode)
             except (OSError, subprocess.TimeoutExpired) as e:
                 _log.warning("taskkill failed (%s); killing the process only", e)

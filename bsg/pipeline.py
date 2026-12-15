@@ -35,6 +35,7 @@ from bsg.manifest import Manifest, file_digest, fingerprint, version_label
 from bsg.overlays import AnchorError, OverlayError, resolve_asset, resolve_shot
 from bsg.release import rotate_if_new_release
 from bsg.settings import Settings, SettingsError, tool_path
+from bsg.status_bar import add_4g_icon, icon_fingerprint
 from bsg.steps import U2Driver
 from bsg.uitree import SelectorError, parse_hierarchy
 
@@ -164,18 +165,25 @@ def _asset_inputs(spec: ShotSpec, app: AppSpec, project: Project) -> list:
     return out
 
 
+def adds_4g_icon(status_bar: tuple[str, str]) -> bool:
+    """True when compose draws the 4G status-bar icon (the capture itself is like `none`)."""
+    return status_bar[0] == "4g_overlay"
+
+
 def shot_fp(project: Project, image_set: ImageSetSpec, app: AppSpec, spec: ShotSpec,
-            cap_fp: str, raw_digest: str | None) -> str:
+            cap_fp: str, raw_digest: str | None, status_bar_icon: bool = False) -> str:
     """Capture fp + raw PNG digest + shot spec + used assets + export spec + naming.
 
     The raw digest makes every shot of a screen stale when that screen is recaptured
     (e.g. by --recapture for one of its shots). The app's ring colour and the project's
-    ref_density are included too, since both change the composed image.
+    ref_density are included too, since both change the composed image, and so is the 4G
+    status-bar icon (its file and version) when compose adds it.
     """
     return fingerprint(cap_fp, raw_digest, dataclasses.asdict(spec),
                        _asset_inputs(spec, app, project),
                        dataclasses.asdict(image_set.export), image_set.naming,
-                       image_set.raw_naming, app.ring_color, project.ref_density)
+                       image_set.raw_naming, app.ring_color, project.ref_density,
+                       icon_fingerprint() if status_bar_icon else None)
 
 
 def raw_digest(project: Project, cap: CaptureJob) -> str | None:
@@ -192,7 +200,8 @@ def cell_fingerprints(project: Project, image_set: ImageSetSpec, app: AppSpec, d
     Shared by plan_work and the review read-model so both agree on what is stale."""
     cap = CaptureJob(app.code, device, spec.screen)
     cfp = capture_fp(project, app, device, spec.screen, apk_digest, status_bar)
-    return cap, cfp, shot_fp(project, image_set, app, spec, cfp, raw_digest(project, cap))
+    return cap, cfp, shot_fp(project, image_set, app, spec, cfp, raw_digest(project, cap),
+                             adds_4g_icon(status_bar))
 
 
 def shot_overrides_used(image_set: ImageSetSpec, app: AppSpec, nn: int) -> bool:
@@ -310,6 +319,7 @@ class _Run:
         self.save_warned = False
         self.timeouts = 0  # consecutive adb timeouts on the current device
         self.abandoned: str | None = None  # set when the current device stopped responding
+        self.session_warnings: list[str] = []  # the current device session's warnings
 
     def phase(self, phase: str, **extra) -> None:
         self.progress({"event": "phase", "phase": phase, **extra})
@@ -400,12 +410,17 @@ class _Run:
             if not jobs or self.cancel.is_set():
                 continue
             _log.info("Starting device %s", device)
-            self.timeouts, self.abandoned = 0, None
+            self.timeouts, self.abandoned, self.session_warnings = 0, None, []
             try:
                 with self.session_factory(self.settings, self.project.devices[device],
                                           network=self.status_bar[0],
                                           data_type=self.status_bar[1],
                                           progress=self.progress) as session:
+                    # e.g. the status-bar icon could not be verified: once as an event,
+                    # then on every capture (and so every shot) of this session
+                    self.session_warnings = list(session.warnings)
+                    for message in self.session_warnings:
+                        self.warn(message)
                     driver = self.driver_factory(session.adb, session.serial)
                     self._captures_on(session, driver, jobs)
             except (AdbError, SettingsError, OSError) as e:
@@ -502,7 +517,7 @@ class _Run:
         fp = capture_fp(self.project, app, job.device, job.screen, self.digests[app.code],
                         self.status_bar)
         self.manifest.put(capture_key(job), fp, density=session.density,
-                          screen=list(session.screen))
+                          screen=list(session.screen), warnings=list(self.session_warnings))
         self.save_manifest()
         self.captured.add(job)
         self.done += 1
@@ -549,7 +564,15 @@ class _Run:
             tree = parse_hierarchy(dump_xml.read_text(encoding="utf-8"))
             resolved = resolve_shot(spec, app, project, tree, screen, density)
             with Image.open(raw_png) as raw:
-                img = compose_overlays(raw, resolved.overlays)
+                base = raw.convert("RGBA")
+            icon_warnings = []
+            if adds_4g_icon(self.status_bar):
+                problem = add_4g_icon(base, density)
+                if problem is not None:
+                    icon_warnings.append(strings_t(
+                        "warning_status_bar_4g_" + problem, app=job.app, set=job.image_set,
+                        nn=f"{job.nn:02d}", slug=spec.slug, device=job.device))
+            img = compose_overlays(base, resolved.overlays)
             raw_digest = file_digest(raw_png)
             out_dir = output_dir(project, job.image_set, job.device)
             self._remove_replaced(key, output_paths(image_set, fields, out_dir))
@@ -574,12 +597,19 @@ class _Run:
                            "device": job.device, "nn": job.nn, "status": "failed",
                            "error": message})
             return
-        for w in resolved.warnings:
+        for w in [*icon_warnings, *resolved.warnings]:
             self.warn(w)
-        shot_warnings = [*resolved.warnings,
+        # the capture's session warnings (already reported as events when it was taken)
+        capture_warnings = entry.get("warnings")
+        if not isinstance(capture_warnings, list):
+            capture_warnings = []
+        shot_warnings = [*(w for w in capture_warnings if isinstance(w, str)),
+                         *icon_warnings,
+                         *resolved.warnings,
                          *self._check_anchors(job, spec, key, resolved.anchors, density)]
         anchors = {i: [float(x), float(y)] for i, (x, y) in resolved.anchors.items()}
-        self.manifest.put(key, shot_fp(project, image_set, app, spec, cfp, raw_digest),
+        self.manifest.put(key, shot_fp(project, image_set, app, spec, cfp, raw_digest,
+                                       adds_4g_icon(self.status_bar)),
                           anchors=anchors, path=str(written[0]),
                           paths=[_rel(project, p) for p in written],
                           status="ok", error=None, warnings=shot_warnings,

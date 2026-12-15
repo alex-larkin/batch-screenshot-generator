@@ -103,3 +103,47 @@ def test_overrides_flag(env):
     g = grid(env)
     assert g.cells[(1, "QXH")].overrides_used is True
     assert g.cells[(1, "QUR")].overrides_used is False
+
+
+def test_failed_cell_keeps_last_good_path(env):
+    env.run()
+    good = grid(env).cells[(1, "QUR")].path
+    env.fail_apps = {"QUR"}
+    env.run(Selection_for("QUR", 1))
+    failed = grid(env).cells[(1, "QUR")]
+    assert failed.status == "failed" and failed.path is None and failed.last_good_path == good
+    assert grid(env).cells[(1, "QXH")].last_good_path is None
+
+
+def use_export(env, export):
+    env.data["image_sets"]["onboarding"]["export"] = export
+    env.write()
+
+
+def test_scaled_path_is_the_scaled_output_when_one_exists(env):
+    use_export(env, {"format": "jpg", "scale": {"percent": 50}})
+    env.run()
+    cell = grid(env).cells[(1, "QUR")]
+    out = env.dir / "output" / "onboarding" / "phone"
+    assert cell.path == out / "1.QUR-01-uno.png"  # still the full PNG
+    assert cell.scaled_path == out / "scaled" / "1.QUR-01-uno.jpg"
+
+
+def test_scaled_path_none_without_a_scaled_output(env):
+    env.run()  # png, no scale
+    assert all(c.scaled_path is None for c in grid(env).cells.values())
+    use_export(env, {"format": "jpg"})  # a full-size jpg copy is not a scaled output
+    env.run()
+    assert all(c.scaled_path is None for c in grid(env).cells.values())
+
+
+def test_scaled_path_none_when_the_file_is_gone(env):
+    use_export(env, {"format": "jpg", "scale": {"percent": 50}})
+    env.run()
+    good = grid(env).cells[(1, "QUR")]
+    env.fail_apps = {"QUR"}
+    env.run(Selection_for("QUR", 1))
+    failed = grid(env).cells[(1, "QUR")]
+    assert failed.status == "failed" and failed.scaled_path == good.scaled_path  # last good one
+    good.scaled_path.unlink()
+    assert grid(env).cells[(1, "QUR")].scaled_path is None

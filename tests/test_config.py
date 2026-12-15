@@ -236,6 +236,8 @@ def test_status_bar_overrides_default_none_and_validate(tmp_path):
     d = mutated(lambda d: d["project"].update(status_bar_network="both", status_bar_data_type="lte"))
     p = load_project(write(tmp_path, d))
     assert (p.status_bar_network, p.status_bar_data_type) == ("both", "lte")
+    d = mutated(lambda d: d["project"].update(status_bar_network="none"))
+    assert load_project(write(tmp_path, d)).status_bar_network == "none"
     d = mutated(lambda d: d["project"].update(status_bar_data_type=None))
     assert load_project(write(tmp_path, d)).status_bar_data_type is None  # null = machine setting
     for bad in ("", ["x"], True):

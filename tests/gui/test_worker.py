@@ -160,3 +160,26 @@ def test_previous_process_object_is_deleted_on_restart(qtbot, tmp_path, fake_com
         w.start(tmp_path, [])
     qtbot.waitUntil(lambda: bool(gone), timeout=WAIT_MS)
     assert w._process is not first
+
+
+def test_kill_tree_taskkill_opens_no_console_window(qtbot, tmp_path, fake_command, monkeypatch):
+    import bsg.gui.worker as worker_mod
+    real_run = subprocess.run
+    seen = []
+
+    def run(args, **kw):
+        seen.append((args[0], kw.get("creationflags", 0)))
+        return real_run(args, **kw)
+
+    monkeypatch.setattr(worker_mod.subprocess, "run", run)
+    w = Worker(command_factory=fake_command("import time; time.sleep(60)"))
+    w.start(tmp_path, [])
+    qtbot.waitUntil(w.is_running, timeout=WAIT_MS)
+    pid = w.pid()
+    try:
+        with qtbot.waitSignal(w.finished, timeout=WAIT_MS):
+            w.kill_tree()
+        assert seen and seen[0][0] == "taskkill"
+        assert seen[0][1] & subprocess.CREATE_NO_WINDOW
+    finally:
+        _taskkill(pid)

@@ -125,6 +125,7 @@ class FakeSession:
         self.serial = "emulator-5554"
         self.density = env.density
         self.screen = (1080, 2400)
+        self.warnings = list(env.session_warnings)  # e.g. the status-bar icon could not be verified
 
     def __enter__(self):
         self.env.log.append(("session", self.device.name))
@@ -155,7 +156,9 @@ class Env:
         sdk = tmp_path / "sdk"
         (sdk / "build-tools" / "36.0.0").mkdir(parents=True)
         (sdk / "build-tools" / "36.0.0" / "aapt2.exe").write_bytes(b"")
-        self.settings = Settings(sdk_root=sdk, projects_dir=tmp_path)
+        # `none`: these fake 108 x 240 captures have no status bar for a 4G icon
+        self.settings = Settings(sdk_root=sdk, projects_dir=tmp_path,
+                                 status_bar_network="none")
         self.log: list = []
         self.on_device: dict[str, str] = {}  # package -> sha256 of the APK "installed"
         self.pm_error = False
@@ -164,6 +167,7 @@ class Env:
         self.sha_output: str | None = None
         self.session_kwargs: list[dict] = []
         self.session_phases = False  # FakeSession emits emulator_* phase events when True
+        self.session_warnings: list[str] = []  # FakeSession.warnings (EmulatorSession.warnings)
         self.scan_calls = 0
         self.missing_apks: set[str] = set()
         self.skipped: list = []  # (path, reason) the fake scanner reports as unreadable
@@ -172,6 +176,7 @@ class Env:
         self.fail_apps: set[str] = set()
         self.anchor = (100, 100)
         self.raw_color = (200, 200, 200)
+        self.raw_image = None  # a callable returning the raw PIL image, else a small grey one
         self.density = 420
         self.cancel = threading.Event()
         self.write()
@@ -205,7 +210,8 @@ class Env:
         raw_png.parent.mkdir(parents=True, exist_ok=True)
         dump_xml.write_text(XML.format(x0=x - 20, y0=y - 20, x1=x + 20, y1=y + 20),
                             encoding="utf-8")
-        Image.new("RGB", (108, 240), self.raw_color).save(raw_png)
+        img = self.raw_image() if self.raw_image else Image.new("RGB", (108, 240), self.raw_color)
+        img.save(raw_png)
 
     def run(self, selection=None):
         self.events = []

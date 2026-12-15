@@ -280,9 +280,66 @@ def test_anchor_moved_warning_scales_with_density(env):
 
 # ---------------------------------------------------------------- Task 16
 
-def test_status_bar_setting_reaches_session_and_defaults_to_data(env):
+def test_status_bar_setting_reaches_session(env):
     env.run()
-    assert env.session_kwargs == [{"network": "data", "data_type": "4g"}]
+    assert env.session_kwargs == [{"network": "none", "data_type": "4g"}]
+    env.settings.status_bar_network = "4g_overlay"
+    env.run(Selection(recapture=True))
+    assert env.session_kwargs[-1] == {"network": "4g_overlay", "data_type": "4g"}
+
+
+# ---------------------------------------------------------------- 4G icon added at compose (15 Dec)
+
+def _phone_capture():
+    """A 1080 x 2400 capture with the network icons hidden: plain status bar and a battery."""
+    from PIL import ImageDraw
+    from bsg.status_bar import battery_box
+    img = Image.new("RGB", (1080, 2400), (26, 35, 126))
+    left, top, right, bottom = battery_box(1080, 420)
+    ImageDraw.Draw(img).rectangle((left, top, right - 1, bottom - 1), fill=(255, 255, 255))
+    return img
+
+
+def _shot_png(env, nn):
+    shot = next(e for e in env.of("shot") if e["nn"] == nn and e["app"] == "QUR")
+    return Image.open(shot["path"]).convert("RGB")
+
+
+def test_4g_overlay_stamps_the_icon_on_the_composed_shot_only(env):
+    from bsg.status_bar import icon_box
+    env.raw_image = _phone_capture
+    env.settings.status_bar_network = "4g_overlay"
+    summary = env.run()
+    assert summary.failed == [] and summary.warnings == []
+    left, top, right, bottom = icon_box(1080, 420)
+    composed = _shot_png(env, 1).crop((left, top, right, bottom))
+    assert (255, 255, 255) in [c for _n, c in composed.getcolors(1 << 16)]
+    raw = Image.open(env.dir / "cache" / "raw" / "QUR-phone-home.png").convert("RGB")
+    assert raw.crop((left, top, right, bottom)).getcolors() == [
+        ((right - left) * (bottom - top), (26, 35, 126))]  # the raw capture stays untouched
+
+
+def test_switching_between_none_and_4g_overlay_recomposes_without_recapturing(env):
+    env.raw_image = _phone_capture
+    env.run()
+    assert env.plan() == ([], [])
+    env.settings.status_bar_network = "4g_overlay"
+    captures, shots = env.plan()
+    assert captures == [] and len(shots) == 4
+    env.run()
+    assert env.plan() == ([], [])
+    env.settings.status_bar_network = "none"
+    captures, shots = env.plan()
+    assert captures == [] and len(shots) == 4
+
+
+def test_4g_icon_that_cannot_be_placed_is_a_shot_warning(env):
+    env.settings.status_bar_network = "4g_overlay"  # the default small grey capture: no battery
+    summary = env.run()
+    assert summary.failed == [] and len(summary.warnings) == 4
+    assert all("4G" in w for w in summary.warnings)
+    entry = env.manifest().get("shot:onboarding:QUR:phone:01")
+    assert entry["status"] == "ok" and len(entry["warnings"]) == 1
 
 
 def test_project_overrides_machine_status_bar_setting(env):
@@ -298,6 +355,7 @@ def test_project_overrides_machine_status_bar_setting(env):
 
 
 def test_changing_status_bar_makes_everything_stale(env):
+    env.settings.status_bar_network = "data"
     env.run()
     assert env.plan() == ([], [])
     env.settings.status_bar_network = "both"
@@ -311,6 +369,21 @@ def test_changing_status_bar_makes_everything_stale(env):
     assert env.plan() == ([], [])
     env.data["project"]["status_bar_data_type"] = "5g"  # a project override counts too
     env.write()
+    assert len(env.plan()[0]) == 2
+
+
+def test_switching_between_data_and_none_makes_captures_stale(env):
+    """Task 7c: the capture fingerprint includes the status-bar choice, so `none` and
+    `data` captures never stand in for each other (no ENGINE_CAPTURE_VERSION bump)."""
+    env.settings.status_bar_network = "data"
+    env.run()
+    assert env.plan() == ([], [])
+    env.settings.status_bar_network = "none"
+    captures, shots = env.plan()
+    assert len(captures) == 2 and len(shots) == 4
+    env.run()
+    assert env.plan() == ([], [])
+    env.settings.status_bar_network = "data"
     assert len(env.plan()[0]) == 2
 
 
@@ -896,3 +969,43 @@ def test_overrides_used_is_recorded(env):
     assert m.get("shot:onboarding:QUR:phone:01")["overrides_used"] is True   # app ring_color
     assert m.get("shot:onboarding:QXH:phone:01")["overrides_used"] is True   # per_app override
     assert m.get("shot:onboarding:QXH:phone:02")["overrides_used"] is False
+
+
+# ---------------------------------------------------------------- session warnings (Task 7b)
+
+SESSION_WARNING = "The status bar may not show the 4G icon on phone."
+
+
+def test_session_warning_is_an_event_and_lands_on_every_capture_and_shot(env):
+    env.session_warnings = [SESSION_WARNING]
+    summary = env.run()
+    assert summary.failed == [] and summary.done == 6
+    assert [e["message"] for e in env.of("warning")] == [SESSION_WARNING]  # once per session
+    assert summary.warnings == [SESSION_WARNING]
+    m = env.manifest()
+    for code in ("QUR", "QXH"):
+        assert m.get(f"capture:{code}:phone:home")["warnings"] == [SESSION_WARNING]
+        for nn in ("01", "02"):
+            assert m.get(f"shot:onboarding:{code}:phone:{nn}")["warnings"] == [SESSION_WARNING]
+
+
+def test_session_warning_follows_a_cached_capture_into_a_recomposed_shot(env):
+    env.session_warnings = [SESSION_WARNING]
+    env.run()
+    env.session_warnings = []
+    env.data["image_sets"]["onboarding"]["shots"][1]["overlays"][0]["offset"] = [30, 0]
+    env.write()
+    env.run()  # recompose only: no session, the capture is reused
+    entry = env.manifest().get("shot:onboarding:QUR:phone:02")
+    assert entry["warnings"] == [SESSION_WARNING]
+    assert env.of("warning") == []
+
+
+def test_healthy_recapture_clears_the_session_warning(env):
+    env.session_warnings = [SESSION_WARNING]
+    env.run()
+    env.session_warnings = []
+    env.run(Selection(recapture=True))
+    m = env.manifest()
+    assert m.get("capture:QUR:phone:home")["warnings"] == []
+    assert m.get("shot:onboarding:QUR:phone:01")["warnings"] == []

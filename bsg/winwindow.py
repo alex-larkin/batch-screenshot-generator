@@ -1,10 +1,18 @@
 # Written by Claude (Claude Sonnet 5.5) on 25 Nov, 2026, for Alex Larkin.
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-"""Windows-only window helpers (stdlib ctypes): work-area size and sending windows to back."""
+"""Windows-only window helpers (stdlib ctypes): work-area size, sending windows to back, and
+the creation flag that keeps child console programs from opening console windows."""
 
 import ctypes
+import subprocess
 from ctypes import wintypes
+
+# Pass as `creationflags` to every subprocess the package starts. Under pythonw (the GUI and its
+# worker) there is no console to inherit, so each console program (adb, aapt2, taskkill,
+# emulator.exe) would otherwise open its own console window in front of everything. It hides
+# only the console: a program's own GUI window (the emulator's qemu window) still appears.
+NO_CONSOLE = subprocess.CREATE_NO_WINDOW
 
 _SPI_GETWORKAREA = 0x0030
 _HWND_BOTTOM = 1

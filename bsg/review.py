@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from bsg.apks import cached_newest
-from bsg.config import Project, shot_spec
+from bsg.config import ImageSetSpec, Project, shot_spec
 from bsg.manifest import Manifest, file_digest
 from bsg.pipeline import (ShotJob, cell_fingerprints, effective_status_bar, shot_key,
                           shot_paths)
@@ -35,6 +35,8 @@ class CellState:
     warnings: list[str]
     overrides_used: bool
     mtime: float | None
+    last_good_path: Path | None = None  # failed cells: the earlier good image, if still on disk
+    scaled_path: Path | None = None  # the scaled copy beside the shown PNG, if one is on disk
 
 
 @dataclass
@@ -48,6 +50,35 @@ class ReviewGrid:
 
 def _str_list(value) -> list[str]:
     return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
+
+
+def _last_good(project: Project, entry: dict) -> Path | None:
+    """The full-size PNG an earlier good run recorded (a failed entry keeps its paths), if it
+    is still a file inside the project's output folder."""
+    paths = entry.get("paths")
+    if not isinstance(paths, list) or not paths or not isinstance(paths[0], str):
+        return None
+    try:
+        out = (project.dir / "output").resolve()
+        path = (project.dir / paths[0]).resolve()
+        if out != path and out not in path.parents:
+            return None
+        return path if path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _scaled(iset: ImageSetSpec, paths: list[Path], shown: Path | None) -> Path | None:
+    """The scaled copy that goes with `shown` (the full PNG on view), if the export spec makes
+    one and it is on disk. shot_paths() lists it second, after the full PNG."""
+    if shown is None or iset.export.scale is None or len(paths) < 3:
+        return None
+    try:
+        if paths[0].resolve() != Path(shown).resolve():  # last_good_path is resolved
+            return None
+        return paths[1] if paths[1].is_file() else None
+    except (OSError, ValueError):
+        return None
 
 
 def load_review(project: Project, settings: Settings, image_set: str, device: str) -> ReviewGrid:
@@ -91,9 +122,10 @@ def load_review(project: Project, settings: Settings, image_set: str, device: st
                 mtime = path.stat().st_mtime if path else None
             except OSError:
                 path, mtime = None, None
+            last_good = _last_good(project, entry) if status == "failed" else None
             cells[(nn, app.code)] = CellState(
                 image_set, app.code, device, nn, spec.slug, path, status, error, warnings,
-                overrides, mtime)
+                overrides, mtime, last_good, _scaled(iset, paths, path or last_good))
     # Row label: the base slug (a per_app override may rename it in one column; the cell has its own)
     shots = [(nn, str(raw["slug"])) for nn, raw in enumerate(iset.shots_raw, start=1)]
     return ReviewGrid(image_set, device, shots, [(a.order, a.code) for a in apps], cells)

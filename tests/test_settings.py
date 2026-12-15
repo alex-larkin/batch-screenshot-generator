@@ -108,11 +108,17 @@ def test_settings_path_is_under_home_not_appdata():
 def test_status_bar_defaults_written_and_loaded(tmp_path):
     p = tmp_path / "settings.yaml"
     s = load_settings(p)
-    assert (s.status_bar_network, s.status_bar_data_type) == ("data", "4g")
+    assert (s.status_bar_network, s.status_bar_data_type) == ("4g_overlay", "4g")
     text = p.read_text(encoding="utf-8")
-    assert "status_bar_network: data" in text and "status_bar_data_type: 4g" in text
+    assert "status_bar_network: 4g_overlay" in text and "status_bar_data_type: 4g" in text
+    assert "none - no network icons" in text  # the comment lists every choice
+    assert "4g_overlay - " in text and "airplane mode" in text
     p.write_text("sdk_root:\n", encoding="utf-8")  # an older file without the keys
-    assert load_settings(p).status_bar_network == "data"
+    assert load_settings(p).status_bar_network == "4g_overlay"
+    assert Settings(sdk_root=None, projects_dir=tmp_path).status_bar_network == "4g_overlay"
+    for value in ("4g_overlay", "none", "data", "wifi", "both"):
+        p.write_text(f"status_bar_network: {value}\n", encoding="utf-8")
+        assert load_settings(p).status_bar_network == value
     p.write_text("status_bar_network: both\nstatus_bar_data_type: lte\n", encoding="utf-8")
     s = load_settings(p)
     assert (s.status_bar_network, s.status_bar_data_type) == ("both", "lte")

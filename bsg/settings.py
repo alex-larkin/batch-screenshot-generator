@@ -34,7 +34,11 @@ _DEFAULTS_FILE_TEXT = """\
 #   hidden     - no window at all (emulator runs with -no-window)
 #   normal     - window placed at the left-middle of the screen, left on top as usual
 # status_bar_network: what the screenshots' status bar shows. One of:
-#   data - mobile-data signal only (the default); wifi - Wi-Fi only; both - Wi-Fi and mobile data
+#   4g_overlay - a "4G" icon with full bars, added by this tool after capture (the default).
+#          Captures run like "none", in airplane mode, so shots that need the internet fail.
+#   none - no network icons, only the clock and battery. Also captured in airplane mode.
+#   data - mobile-data signal only; wifi - Wi-Fi only; both - Wi-Fi and mobile data.
+#          These show Android's own icons, which Android 16 emulators sometimes get wrong.
 #   A project can override this with status_bar_network in its project.yaml.
 # status_bar_data_type: the mobile-data badge requested for "data" or "both" (4g, lte, 3g, 5g, e, h ...).
 #   Android 16 emulators ignore this and always show "4G" with full bars; older Androids honour it.
@@ -44,13 +48,14 @@ apk_folder_overrides: {{}}
 boot_timeout_s: 300
 adb_timeout_s: 60
 emulator_window: background
-status_bar_network: data
+status_bar_network: 4g_overlay
 status_bar_data_type: 4g
 """
 
 
 EMULATOR_WINDOW_MODES = ("background", "hidden", "normal")
-STATUS_BAR_NETWORKS = ("data", "wifi", "both")
+STATUS_BAR_NETWORKS = ("4g_overlay", "none", "data", "wifi", "both")  # this order in the GUI
+OFFLINE_NETWORKS = ("4g_overlay", "none")  # captured in airplane mode: no internet
 
 
 class SettingsError(Exception):
@@ -65,7 +70,7 @@ class Settings:
     boot_timeout_s: int = 300
     adb_timeout_s: int = 60
     emulator_window: Literal["background", "hidden", "normal"] = "background"
-    status_bar_network: Literal["data", "wifi", "both"] = "data"
+    status_bar_network: Literal["4g_overlay", "none", "data", "wifi", "both"] = "4g_overlay"
     status_bar_data_type: str = "4g"
 
 
@@ -99,7 +104,7 @@ def load_settings(path: Path | None = None) -> Settings:
             raise SettingsError(strings_t(
                 "error_settings_emulator_window", value=window, path=path,
                 allowed=", ".join(EMULATOR_WINDOW_MODES)))
-        network = data.get("status_bar_network", "data")
+        network = data.get("status_bar_network", "4g_overlay")
         if network not in STATUS_BAR_NETWORKS:
             raise SettingsError(strings_t(
                 "error_settings_status_bar_network", value=network, path=path,

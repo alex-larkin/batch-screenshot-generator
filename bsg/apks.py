@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bsg import strings_t
+from bsg.winwindow import NO_CONSOLE
 
 _IGNORED_SCHEMES = {"http", "https", "genericidp", "recaptcha"}
 _PACKAGE_RE = re.compile(
@@ -79,7 +80,7 @@ def _run_aapt2(apk: Path, aapt2: Path, timeout: float, args: list[str]) -> str:
     try:
         proc = subprocess.run(
             cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=timeout
+            timeout=timeout, creationflags=NO_CONSOLE
         )
     except subprocess.TimeoutExpired:
         raise ApkError(strings_t("error_apk_timeout", file=apk.name, seconds=timeout))

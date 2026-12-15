@@ -13,13 +13,15 @@ import logging
 import sys
 from pathlib import Path
 
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget, QWidget
 
 from bsg import strings_t
 from bsg.gui.home import HomeWidget
+from bsg.gui.review_grid import ReviewPanel
 from bsg.gui.run_panel import RunPanel
 from bsg.settings import Settings, SettingsError, load_settings
+from bsg.shortcut import ICON_FILE
 
 
 class MainWindow(QMainWindow):
@@ -32,15 +34,24 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.stack)
         self.home = HomeWidget(settings, settings_file)
         self.stack.addWidget(self.home)
-        # Generate opens the run panel. Task 6 connects reviewRequested (from Home and from the
-        # run panel) to the review grid; until then, say so in the status bar.
+        # Generate and Regenerate selected open the run panel; Review (from Home or from the run
+        # panel) opens the grid, which reloads itself when a run finishes.
         self.run_panel = RunPanel(confirm_cancel=confirm_cancel)
         self.add_page(self.run_panel)
+        self.review_panel = ReviewPanel(settings)
+        self.add_page(self.review_panel)
         self.home.generateRequested.connect(self._start_run)
         self.run_panel.backRequested.connect(self.show_home)
-        self.home.reviewRequested.connect(
-            lambda *_: self.statusBar().showMessage(strings_t("gui_review_not_available")))
-        self.run_panel.reviewRequested.connect(self.home.reviewRequested)
+        self.home.reviewRequested.connect(self._open_review)
+        self.run_panel.reviewRequested.connect(self._open_review)
+        self.review_panel.runRequested.connect(self._start_run)
+        self.review_panel.backRequested.connect(self.show_home)
+        self.run_panel.runFinished.connect(self.review_panel.reload)
+
+    def _open_review(self, project_dir: str, image_set: str) -> None:
+        self.review_panel.settings = self.home.settings  # Home may have changed the settings
+        self.review_panel.open(project_dir, image_set)
+        self.show_page(self.review_panel)
 
     def _start_run(self, project_dir: str, args: list) -> None:
         self.show_page(self.run_panel)
@@ -67,6 +78,7 @@ class MainWindow(QMainWindow):
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     app = QApplication.instance() or QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(ICON_FILE)))
     try:
         settings = load_settings()
     except SettingsError as e:

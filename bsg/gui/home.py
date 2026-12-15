@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QL
 
 from bsg import strings_t
 from bsg.config import PROJECT_FILE, ConfigError, Project, load_project
+from bsg.gui import colors
 from bsg.gui.settings_dialog import SettingsDialog
 from bsg.review import load_review
 from bsg.settings import Settings, save_settings
@@ -52,7 +53,7 @@ class HomeWidget(QWidget):
         self.empty_label.setWordWrap(True)
         self.error_label = QLabel()
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet("color: #b00020;")
+        self.error_label.setStyleSheet(f"color: {colors.ERROR_TEXT};")
         self.image_set_list = QListWidget()
         self.generate_button = QPushButton(strings_t("gui_home_generate"))
         self.generate_set_button = QPushButton(strings_t("gui_home_generate_set"))

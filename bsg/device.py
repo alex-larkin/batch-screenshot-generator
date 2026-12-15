@@ -20,6 +20,15 @@ from bsg.settings import Settings, tool_path
 _log = logging.getLogger(__name__)
 
 BOOT_PROGRESS_INTERVAL_S = 5  # how often emulator_booting phase events are emitted
+_VERIFY_ATTEMPTS = 3  # dumpsys reads, 1 s apart, before the mobile icon counts as stuck
+_ADBD_RESTART_S = 30  # wait for adbd to come back as root after `adb root`
+_ROOT_POLL_TIMEOUT_S = 5  # each `id -u` poll while adbd restarts
+_DEMO_LOG_MIN_SDK = 34  # SystemUI logs DemoMobileConnectionLog from this API level on
+_SYSUI_RESTART_S = 30  # wait for a new SystemUI process after killing it
+_SYSUI_SETTLE_S = 3  # then give the new status bar a moment before the first re-send
+_SYSUI_LISTEN_S = 30  # keep re-sending the demo commands to it for up to this long
+_RESEND_INTERVAL_S = 3
+_PRE_RESTART_RESENDS = 2  # cheap exit-free re-sends tried before restarting SystemUI
 
 _DEMO = ["am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command"]
 
@@ -32,13 +41,18 @@ class AdbTimeout(AdbError):
     """An adb command (or the emulator boot) exceeded its time limit."""
 
 
+class EmulatorExited(AdbError):
+    """The emulator this session started closed before it finished booting."""
+
+
 class Runner(Protocol):
     def __call__(self, args: list[str], timeout: float) -> subprocess.CompletedProcess:
         """Run args (no shell) and return a CompletedProcess with bytes stdout."""
 
 
 def subprocess_runner(args: list[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, timeout=timeout)
+    return subprocess.run(args, capture_output=True, timeout=timeout,
+                          creationflags=winwindow.NO_CONSOLE)
 
 
 def _decode(data: bytes | None) -> str:
@@ -90,6 +104,15 @@ class Adb:
     def wait_for_device(self, timeout: float) -> None:
         self._serial_run("wait-for-device", timeout=timeout)
 
+    def root(self) -> str:
+        """`adb root`: restart adbd as root. Returns adb's message, which says whether it
+        was refused (production builds, e.g. Google Play images)."""
+        return _decode(self._serial_run("root")).strip()
+
+
+_MOBILE_SLOT = "0"  # the demo mobile icon's slot, which SystemUI logs as subId [0]
+_MOBILE_LEVEL = "4"  # the signal level the demo network command sends
+
 
 def _network_args(network: str, data_type: str) -> list[str]:
     """Arguments of the demo-mode `network` command for a status-bar network choice.
@@ -101,10 +124,12 @@ def _network_args(network: str, data_type: str) -> list[str]:
     still sent for older ones) and `fully true` makes the bars solid.
     """
     wifi = ["-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true"]
-    mobile = ["-e", "mobile", "show", "-e", "slot", "0", "-e", "datatype", data_type,
-              "-e", "level", "4", "-e", "fully", "true"]
+    mobile = ["-e", "mobile", "show", "-e", "slot", _MOBILE_SLOT, "-e", "datatype", data_type,
+              "-e", "level", _MOBILE_LEVEL, "-e", "fully", "true"]
+    if network == "none":  # the icon_blacklist hides the slots; this tidies older Androids
+        return ["-e", "wifi", "hide", "-e", "mobile", "hide", "-e", "slot", _MOBILE_SLOT]
     if network == "wifi":
-        return [*wifi, "-e", "mobile", "hide", "-e", "slot", "0"]
+        return [*wifi, "-e", "mobile", "hide", "-e", "slot", _MOBILE_SLOT]
     if network == "both":
         return [*wifi, *mobile]
     if network == "data":
@@ -112,26 +137,93 @@ def _network_args(network: str, data_type: str) -> list[str]:
     raise ValueError(network)
 
 
+# Status-bar slots hidden for the `none` network choice. Verified on Android 16 (Task 7c):
+# hides them at once, independent of demo mode, leaving the clock and battery. The setting
+# persists on the AVD's userdata across boots, so every prep either sets or clears it.
+_ICON_BLACKLIST = "mobile,satellite,wifi,airplane"
+
+
+def _blacklist_command(network: str) -> list[str]:
+    if network == "none":
+        return ["settings", "put", "secure", "icon_blacklist", _ICON_BLACKLIST]
+    return ["settings", "delete", "secure", "icon_blacklist"]  # a leftover from a `none` run
+
+
+def _airplane_command(network: str) -> list[str]:
+    """Real airplane mode for `none` (15 Dec): with the mobile icon hidden, demo mode's own
+    satellite repository shows a "satellite available" icon about 10 s later, in demo icon
+    views that ignore icon_blacklist; airplane mode is what suppresses it (its own icon is
+    blacklisted). The app then has no internet. It persists on the AVD, so other choices
+    turn it off."""
+    return ["cmd", "connectivity", "airplane-mode", "enable" if network == "none" else "disable"]
+
+
 def prep_commands(orientation: str, natural_landscape: bool, network: str = "data",
                   data_type: str = "4g") -> list[list[str]]:
-    """The `adb shell` commands that put a device in screenshot-ready state."""
+    """The `adb shell` commands that put a device in screenshot-ready state.
+
+    `4g_overlay` captures exactly like `none`; its 4G icon is added at compose time."""
+    if network == "4g_overlay":
+        network = "none"
     rotation = "0" if (orientation == "landscape") == natural_landscape else "1"
+    network_args = _network_args(network, data_type)  # raises ValueError for an unknown one
     return [
         ["settings", "put", "global", "window_animation_scale", "0"],
         ["settings", "put", "global", "transition_animation_scale", "0"],
         ["settings", "put", "global", "animator_duration_scale", "0"],
         ["settings", "put", "global", "sysui_demo_allowed", "1"],
+        _airplane_command(network),
         [*_DEMO, "exit"],  # drop any stale demo icons (e.g. a duplicate mobile icon)
         [*_DEMO, "enter"],
         [*_DEMO, "clock", "-e", "hhmm", "1000"],
         [*_DEMO, "battery", "-e", "level", "100", "-e", "plugged", "false"],
-        [*_DEMO, "network", *_network_args(network, data_type)],
+        _blacklist_command(network),
+        [*_DEMO, "network", *network_args],
         [*_DEMO, "notifications", "-e", "visible", "false"],
         ["settings", "put", "secure", "immersive_mode_confirmations", "confirmed"],
         ["settings", "put", "system", "font_scale", "1.0"],
         ["settings", "put", "system", "accelerometer_rotation", "0"],
         ["settings", "put", "system", "user_rotation", rotation],
     ]
+
+
+_SYSUI_DUMP = ["dumpsys", "activity", "service", "com.android.systemui"]
+_SYSUI_PROCESS = "com.android.systemui"
+_TABLE_ROW = re.compile(r"^\s*\d\d-\d\d \d\d:\d\d:\d\d\.\d+\|([^|]+)\|(.*)$")
+
+
+def parse_demo_mobile_state(dump: str, slot: str) -> dict[str, str] | None:
+    """Current values of SystemUI's demo-mode mobile connection log for `slot`.
+
+    Reads the table that `dumpsys activity service com.android.systemui` prints between
+    `DemoMobileConnectionLog[<slot>]:` and `SystemUI StateChangeTableSection END:
+    DemoMobileConnectionLog[<slot>]`. Rows look like `11-27 14:30:44.493|primaryLevel|4`; a
+    `**` before the value marks an initial value (stripped here). The last row of a column
+    is its current value. None if the section is absent (Android versions without it).
+    """
+    start = f"DemoMobileConnectionLog[{slot}]:"
+    end = f"StateChangeTableSection END: DemoMobileConnectionLog[{slot}]"
+    values: dict[str, str] | None = None
+    for line in dump.splitlines():
+        text = line.strip()
+        if values is None:
+            if text == start:
+                values = {}
+            continue
+        if end in text:
+            break
+        m = _TABLE_ROW.match(text)
+        if m:
+            value = m.group(2).strip()
+            values[m.group(1)] = value[2:] if value.startswith("**") else value
+    return values
+
+
+def _demo_mobile_healthy(state: dict[str, str]) -> bool:
+    """The demo mobile icon took our values: in service, full bars, no "!" badge."""
+    return (state.get("isInService") == "true"
+            and state.get("primaryLevel") == _MOBILE_LEVEL
+            and state.get("icon.showExclamation") == "false")
 
 
 _DEFAULT_PHONE_HEIGHT_PX = 2400
@@ -179,6 +271,13 @@ def _parse_density(text: str) -> int:
     raise AdbError(strings_t("error_device_parse", what="wm density", text=text))
 
 
+def _emulator_env() -> dict[str, str]:
+    """Our environment minus every QT_* variable. The emulator ships its own Qt, and ours
+    must not leak in: with QT_QPA_PLATFORM=offscreen (set by headless GUI tests) its qemu
+    process exits silently a few seconds after starting."""
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("QT_")}
+
+
 class EmulatorSession:
     """Finds or boots the emulator for a device, prepares it, and cleans up."""
 
@@ -209,6 +308,7 @@ class EmulatorSession:
         self.serial: str = ""
         self.density: int = 0
         self.screen: tuple[int, int] = (0, 0)
+        self.warnings: list[str] = []  # translated; the pipeline puts them on every capture
         self._started = False
         self._proc = None
         self._open = False
@@ -272,7 +372,8 @@ class EmulatorSession:
         self._proc = self._popen(
             args,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | winwindow.NO_CONSOLE,
+            env=_emulator_env(),
         )
         self._started = True
         self._phase("emulator_starting")
@@ -326,6 +427,16 @@ class EmulatorSession:
         elif final:
             _log.warning("No emulator window found to send to the back")
 
+    def _check_alive(self) -> None:
+        """Fail at once if the emulator this session started has already exited, instead
+        of waiting out the whole boot timeout."""
+        if not self._started or self._proc is None:
+            return
+        code = self._proc.poll()
+        if code is not None:
+            raise EmulatorExited(strings_t("error_emulator_exited", avd=self.device.avd,
+                                           code=code))
+
     def _wait_for_boot(self) -> None:
         total = self.settings.boot_timeout_s
         begin = self._clock()
@@ -336,10 +447,12 @@ class EmulatorSession:
             try:
                 self.adb.wait_for_device(slice_s)
                 break
-            except AdbTimeout:
+            except AdbTimeout as e:
+                self._check_alive()
                 now = self._clock()
                 if now >= deadline:
-                    raise
+                    raise AdbTimeout(strings_t(
+                        "error_emulator_boot_timeout", avd=self.device.avd, seconds=total)) from e
                 last_report = now
                 self._phase("emulator_booting", elapsed_s=int(now - begin))
         while True:
@@ -350,6 +463,7 @@ class EmulatorSession:
                     return
             except AdbError:
                 pass  # transient (adb hiccup while booting); keep polling
+            self._check_alive()
             self._background_window()
             now = self._clock()
             if now - last_report >= BOOT_PROGRESS_INTERVAL_S:
@@ -367,12 +481,151 @@ class EmulatorSession:
         if physical is None or base is None:
             raise AdbError(strings_t("error_device_parse", what="wm size", text=size_text))
         natural_landscape = physical[0] > physical[1]
-        for cmd in prep_commands(self.device.orientation, natural_landscape, self.network,
-                                 self.data_type):
+        commands = prep_commands(self.device.orientation, natural_landscape, self.network,
+                                 self.data_type)
+        for cmd in commands:
             self.adb.shell(*cmd)
         rotated = (self.device.orientation == "landscape") != natural_landscape
         self.screen = (base[1], base[0]) if rotated else base
         self.density = _parse_density(self.adb.shell("wm", "density"))
+        self._ensure_mobile_icon(commands)
+
+    # -- status-bar mobile icon. On some boots SystemUI's demo mobile pipeline (Android 16)
+    # ignores the demo commands and shows a "no service" icon instead of 4G + full bars;
+    # re-sending does not help, but restarting the SystemUI process does.
+
+    def _ensure_mobile_icon(self, commands: list[list[str]]) -> None:
+        """Verify the demo mobile icon took our values; repair once by restarting SystemUI.
+        Never raises for an icon that stays wrong: records a warning in self.warnings."""
+        if self.network not in ("data", "both"):  # none, 4g_overlay, wifi: no mobile icon
+            return
+        avd, icon = self.device.avd, self.data_type.upper()
+        try:
+            sdk = self._sdk_level()
+            if sdk is None or sdk < _DEMO_LOG_MIN_SDK:
+                _log.info("Status bar %s icon check skipped on %s: API level %s has no "
+                          "DemoMobileConnectionLog (needs %s or later)",
+                          icon, avd, "unknown" if sdk is None else sdk, _DEMO_LOG_MIN_SDK)
+                return
+            # From here an absent DemoMobileConnectionLog section counts as not accepted:
+            # a SystemUI that has just started has none, and the icon is then missing.
+            state = self._demo_mobile_state()
+            if _demo_mobile_healthy(state or {}):
+                _log.info("Status bar %s icon verified on %s", icon, avd)
+                return
+            _log.info("Status bar %s icon not accepted on %s (%s); sending the demo commands "
+                      "again", icon, avd, state)
+            state = self._resend_until_healthy(commands, attempts=_PRE_RESTART_RESENDS)
+            if _demo_mobile_healthy(state or {}):
+                _log.info("Status bar %s icon repaired on %s by sending the demo commands "
+                          "again", icon, avd)
+                return
+            _log.info("Status bar %s icon still not accepted on %s (%s); restarting SystemUI",
+                      icon, avd, state)
+            if self._restart_systemui():
+                state = self._resend_until_healthy(commands)
+                if _demo_mobile_healthy(state or {}):
+                    _log.info("Status bar %s icon repaired on %s by restarting SystemUI",
+                              icon, avd)
+                    return
+                _log.info("Status bar %s icon still not accepted on %s after restarting "
+                          "SystemUI (%s)", icon, avd, state)
+        except AdbError as e:
+            _log.info("Status bar %s icon check failed on %s: %s", icon, avd, e)
+        message = strings_t("warning_status_bar_icon", data_type=icon, device=self.device.name)
+        _log.warning("Gave up on the status bar %s icon on %s: %s", icon, avd, message)
+        self.warnings.append(message)
+
+    def _sdk_level(self) -> int | None:
+        """The device's API level (ro.build.version.sdk); None if it cannot be parsed."""
+        text = self.adb.shell("getprop", "ro.build.version.sdk").strip()
+        try:
+            return int(text)
+        except ValueError:
+            return None
+
+    def _demo_mobile_state(self) -> dict[str, str] | None:
+        """Parsed demo mobile state, polled briefly (the demo broadcasts apply
+        asynchronously) until healthy; None while SystemUI has no such section."""
+        state = None
+        for attempt in range(_VERIFY_ATTEMPTS):
+            if attempt:
+                self._sleep(1)
+            state = parse_demo_mobile_state(self.adb.shell(*_SYSUI_DUMP), _MOBILE_SLOT)
+            if _demo_mobile_healthy(state or {}):
+                break
+        return state
+
+    def _resend_until_healthy(self, commands: list[list[str]],
+                              attempts: int | None = None) -> dict[str, str] | None:
+        """Send the prep commands again, WITHOUT the demo `exit`, and re-check after each
+        send; stop as soon as the icon is healthy, after `attempts` sends, or once
+        _SYSUI_LISTEN_S is up. Measured on the real AVD: every exit -> enter pair resets
+        SystemUI's demo collectors and the network command right after it is dropped; and
+        after a SystemUI restart the first enter + network pair is lost, the second sticks."""
+        resend = [cmd for cmd in commands if cmd != [*_DEMO, "exit"]]
+        deadline = self._clock() + _SYSUI_LISTEN_S
+        sent = 0
+        while True:
+            for cmd in resend:
+                self.adb.shell(*cmd)
+            sent += 1
+            state = self._demo_mobile_state()
+            if _demo_mobile_healthy(state or {}):
+                return state
+            if (attempts is not None and sent >= attempts) or self._clock() >= deadline:
+                return state
+            self._sleep(_RESEND_INTERVAL_S)
+
+    def _systemui_pid(self) -> str:
+        try:
+            words = self.adb.shell("pidof", _SYSUI_PROCESS).split()
+        except AdbError:  # pidof exits 1 while the process is not running
+            return ""
+        return words[0] if words else ""
+
+    def _wait_for_root(self) -> bool:
+        """After `adb root`, poll `id -u` until the shell runs as root (0). adbd restarts
+        asynchronously, so a plain wait-for-device can return before it has even gone down;
+        while it is down every call fails, which is expected here."""
+        deadline = self._clock() + _ADBD_RESTART_S
+        while True:
+            try:
+                if self.adb.shell("id", "-u", timeout=_ROOT_POLL_TIMEOUT_S).strip() == "0":
+                    return True
+            except AdbError:  # includes AdbTimeout: adbd is restarting
+                pass
+            if self._clock() >= deadline:
+                return False
+            self._sleep(1)
+
+    def _restart_systemui(self) -> bool:
+        """Kill SystemUI (it restarts by itself; needs `adb root`) and wait until a new
+        process is up. False if root is refused or SystemUI does not come back in time."""
+        out = self.adb.root()
+        if "cannot" in out.lower():  # "adbd cannot run as root in production builds"
+            _log.info("adb root refused on %s: %s", self.device.avd, out)
+            return False
+        if not self._wait_for_root():
+            _log.info("adbd did not come back as root on %s within %s s", self.device.avd,
+                      _ADBD_RESTART_S)
+            return False
+        old = self._systemui_pid()
+        if not old:
+            _log.info("SystemUI process not found on %s", self.device.avd)
+            return False
+        self.adb.shell("kill", old)
+        deadline = self._clock() + _SYSUI_RESTART_S
+        while self._clock() < deadline:
+            self._sleep(1)
+            pid = self._systemui_pid()
+            if pid and pid != old:
+                _log.info("SystemUI restarted on %s (pid %s -> %s)", self.device.avd, old, pid)
+                self._sleep(_SYSUI_SETTLE_S)
+                return True
+        _log.info("SystemUI did not restart on %s within %s s", self.device.avd,
+                  _SYSUI_RESTART_S)
+        return False
 
     def _kill_started(self) -> None:
         try:

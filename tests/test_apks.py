@@ -243,3 +243,18 @@ def test_scan_folder_cache_survives_json_round_trip_and_drops_deleted(monkeypatc
     scan_folder(tmp_path, Path("aapt2.exe"), 5, cache)
     assert [Path(c[-1]).name for c in calls] == ["c.apk"]
     assert sorted(Path(k).name for k in cache) == ["a.apk"]
+
+
+def test_aapt2_opens_no_console_window(monkeypatch, tmp_path):
+    f = tmp_path / "a.apk"
+    f.write_bytes(b"x")
+    seen = []
+    inner = fake_run_factory({"a.apk": ok()})
+
+    def run(cmd, **kw):
+        seen.append(kw.get("creationflags", 0))
+        return inner(cmd, **kw)
+
+    monkeypatch.setattr(apks.subprocess, "run", run)
+    read_apk(f, Path("aapt2.exe"), 5)
+    assert seen and all(flags & subprocess.CREATE_NO_WINDOW for flags in seen)
