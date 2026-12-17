@@ -1,0 +1,50 @@
+# Written by Claude (Opus 5.5) on 25 Nov, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+#
+# TEMPLATE: copy to play_store_captions.yaml (gitignored) and edit your own copy.
+# Captions, colors and layout for make_play_store_assets.py.
+# Edit text or colors here and re-run the script; no code changes needed.
+
+font: C:\Windows\Fonts\arialbd.ttf
+
+canvas:
+  phone: [1080, 1920]       # 9:16, eligible for Play recommendations
+  tablet10: [2560, 1440]    # 16:9
+
+colors:
+  background:      { top: "#2E3B57", bottom: "#9A5A3C" }   # slate blue to terracotta
+  background_dark: { top: "#0F1420", bottom: "#33232E" }   # for the night-mode shot
+  band: "#F4E7D2"           # pallay-style strip at top and bottom edges
+  band_opacity: 0.16        # 0 hides the strip
+  text: "#FFFFFF"
+  shadow: "#000000"
+
+caption_style:
+  size: 88                  # px, Arial Bold
+  line_spacing: 1.15        # multiple of size
+  max_width: 940            # px; words wrap inside this
+  shadow_blur: 10
+  shadow_offset: [0, 5]
+  shadow_opacity: 0.55
+  top_center_y: 215         # centre of the caption block when position: top
+  bottom_center_y: 1705     # ... when position: bottom
+  max_area_percent: 20      # Google: taglines no more than 20% of the image
+
+# Screenshot placement used by the previews (the engine will read these from project.yaml).
+screenshot_style:
+  phone:  { scale: 0.60, offset_top_caption: [0, 190], offset_bottom_caption: [0, -190],
+            corner_radius: 64, shadow: { blur: 28, offset: [0, 16], opacity: 0.45 } }
+  tablet10: { scale: 0.82, offset: [0, 0],
+            corner_radius: 40, shadow: { blur: 36, offset: [0, 20], opacity: 0.45 } }
+  # corner_radius and shadow blur/offset are in screenshot pixels before scaling.
+
+captions:
+  - { nn: 1, slug: idioma,       position: top,    text: "La Biblia en tu idioma" }
+  - { nn: 2, slug: libros,       position: bottom, text: "Encuentra libros y capítulos" }
+  - { nn: 3, slug: letra-fondo,  position: top,    text: "Ajusta la letra y el color de fondo" }
+  - { nn: 4, slug: modo-noche,   position: bottom, text: "Lee de noche sin cansar la vista", dark: true }
+  - { nn: 5, slug: resaltar,     position: top,    text: "Resalta, marca y anota versículos" }
+  - { nn: 6, slug: menu,         position: bottom, text: "Buscar, planes, notas y más" }
+  - { nn: 7, slug: notas,        position: top,    text: "Notas y referencias bíblicas" }
+  - { nn: 8, slug: comentario,   position: bottom, text: "Con comentario en castellano" }

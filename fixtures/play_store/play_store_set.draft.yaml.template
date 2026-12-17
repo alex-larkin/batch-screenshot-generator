@@ -1,0 +1,149 @@
+# Written by Claude (Opus 5.5) on 25 Nov, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+#
+# TEMPLATE: copy to play_store_set.draft.yaml (gitignored) and edit your own copy.
+# DRAFT Play Store image set for the Batch Screenshot Generator (input for Plan 4).
+# Shape follows design doc §4.4 / §4.7; the builder owns the final schema.
+# Asset files referenced below were made by make_play_store_assets.py, which writes them to
+# play_store_out/assets/ inside the private fixtures repo ($BSG_PRIVATE_FIXTURES);
+# in a real project they would live in <project>/assets/store/.
+# Selectors come from the spike UI dumps (d_font36.xml, d_drawer.xml, d_bookpicker.xml).
+# Anything not seen in a dump is marked "# TODO verify".
+
+screens:
+  gen1:                                   # shot 1: heading + preliminary banner visible
+    steps:
+      - deep_link: "{scheme}://GEN.1"
+      - wait_for: { id: menu_font }
+
+  book_picker:                            # shot 2
+    steps:
+      - deep_link: "{scheme}://GEN.37"
+      - wait_for: { id: menu_font }
+      - tap: { class: TextView, within: { id: toolbar_controls }, index: 0 }   # book name
+      - wait: 1                           # TODO verify: a wait_for on the picker grid instead
+
+  font_popup:                             # shot 3
+    steps:
+      - deep_link: "{scheme}://GEN.37"
+      - tap: { id: menu_font }
+      - wait_for: { id: insideView }
+
+  night:                                  # shot 4
+    steps:
+      - deep_link: "{scheme}://RUT.1"
+      - tap: { id: menu_font }
+      - wait_for: { id: insideView }
+      - tap: { id: insideView, child: [3, -1] }   # last swatch = black. QXH has 6 swatches, QUR 3 # TODO verify "-1 = last" in the selector language
+      - back: {}                          # close the popup
+    per_app:
+      QXH:
+        steps:
+          - deep_link: "{scheme}://EXO.2.1"
+          - tap: { id: menu_font }
+          - wait_for: { id: insideView }
+          - tap: { id: insideView, child: [3, -1] }
+          - back: {}
+
+  highlight:                              # shot 5: Ruth 1:16 highlighted, feedback footer visible
+    steps:
+      - deep_link: "{scheme}://RUT.1.16"
+      - wait_for: { id: menu_font }
+      - long_press: { id: "16" }          # verse Views carry the verse number as resource-id # TODO verify on RUT
+      - tap: { desc: "Resaltar" }         # TODO verify: highlight action selector and colour choice
+      - back: {}                          # TODO verify: clears selection but keeps the highlight
+      - scroll_to: { text: "Sugerir cambios" }   # footer feedback link # TODO verify text/position; it must not push v16 off screen
+
+  drawer:                                 # shot 6: "Vence ..." date must be visible
+    steps:
+      - deep_link: "{scheme}://GEN.1"
+      - tap: { desc: "Open Drawer" }
+      - wait_for: { id: design_navigation_view }
+
+  footnote:                               # shot 7: same verse in all apps
+    steps:
+      - deep_link: "{scheme}://JON.1.17"
+      - wait_for: { id: menu_font }
+      - tap: { desc: "a" }                # footnote caller; letter differs per chapter # TODO verify JON 1:17 has a note in every app, and its letter
+      - wait: 1                           # TODO verify: wait_for the note popup
+
+  commentary:                             # shot 8: Recursos -> Spanish commentary
+    steps:
+      - deep_link: "{scheme}://GEN.37"
+      - tap: { id: menu_font }
+      - wait_for: { id: insideView }
+      - tap: { id: insideView, child: [2, 1] }   # "Recursos" button: an ImageView with NO text node, so {text: "Recursos"} will not match
+      - wait: 2                           # TODO verify: what opens (list of resources? commentary directly?) and which further taps reach GEN 37 commentary
+
+image_sets:
+  play_store:
+    devices: [phone, tablet10]
+    canvas: { phone: [1080, 1920], tablet10: [2560, 1440] }
+    naming: "{order}.{code}-store-{device}-{nn}-{slug}"
+    export: { format: png }               # always flattened, no alpha
+
+    defaults:                             # applied to every shot unless overridden
+      background: assets/store/bg-phone.png
+      screenshot:
+        scale: 0.60
+        rotate: 0
+        offset: [0, 190]                  # from canvas centre; +190 = below the top caption band
+        crop: { status_bar: false, nav_bar: false }
+        corner_radius: 64                 # screenshot px, before scaling
+        shadow: { blur: 28, offset: [0, 16], opacity: 0.45 }
+      per_device:
+        tablet10:
+          background: assets/store/bg-tablet10.png
+          screenshot: { scale: 0.82, offset: [0, 0], corner_radius: 40,
+                        shadow: { blur: 36, offset: [0, 20], opacity: 0.45 } }
+          foreground: null                # no captions on tablet (Google large-screen guidance).
+          # To add tablet captions, set e.g.  foreground: assets/store/fg-{nn}-tablet10.png
+          # here or on a single shot's per_device.tablet10.
+
+    shots:
+      - nn: 1
+        slug: idioma
+        screen: gen1
+        foreground: assets/store/fg-01-idioma.png
+      - nn: 2
+        slug: libros
+        screen: book_picker
+        screenshot: { offset: [0, -190] }  # caption at bottom
+        foreground: assets/store/fg-02-libros.png
+        skip_devices: [tablet10]
+      - nn: 3
+        slug: letra-fondo
+        screen: font_popup
+        foreground: assets/store/fg-03-letra-fondo.png
+      - nn: 4
+        slug: modo-noche
+        screen: night
+        background: assets/store/bg-phone-dark.png
+        screenshot: { offset: [0, -190] }
+        foreground: assets/store/fg-04-modo-noche.png
+        per_device:
+          tablet10: { background: assets/store/bg-tablet10.png }  # TODO make a dark tablet background if wanted
+      - nn: 5
+        slug: resaltar
+        screen: highlight
+        foreground: assets/store/fg-05-resaltar.png
+        skip_devices: [tablet10]
+      - nn: 6
+        slug: menu
+        screen: drawer
+        screenshot: { offset: [0, -190] }
+        foreground: assets/store/fg-06-menu.png
+      - nn: 7
+        slug: notas
+        screen: footnote
+        foreground: assets/store/fg-07-notas.png
+        skip_devices: [tablet10]
+      - nn: 8
+        slug: comentario
+        screen: commentary
+        screenshot: { offset: [0, -190] }
+        foreground: assets/store/fg-08-comentario.png
+    # Tablet set = shots 1, 3, 4, 6, 8 (five; Google asks for at least four).
+    # Per-app override example (any shot field):
+    #   per_app: { QXH: { foreground: assets/store/QXH/fg-01-idioma.png } }
